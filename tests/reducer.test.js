@@ -318,6 +318,39 @@ describe('registers', () => {
   });
 });
 
+describe('inserting a computed value', () => {
+  it('a dimensioned quantity keeps its dimension and shows its formatted text', () => {
+    const s = reduce(fresh(), { type: 'calc/insertValue', value: quantity(17280, 2) });
+    assert.deepEqual(s.calc.q, { value: 17280, dim: 2 });
+    const tok = must(s.calc.tokens[0]);
+    assert.equal(tok.t, 'value');
+    assert.equal(tokensToText(s.calc.tokens), '120 ft²');
+  });
+
+  it('an angle enters as dimensionless decimal degrees and keeps the angle format as its label', () => {
+    const s = reduce(fresh(), {
+      type: 'calc/insertValue',
+      value: { kind: 'angle', rad: Math.PI / 4, format: 'dms' },
+    });
+    assert.equal(s.calc.q?.dim, 0);
+    assert.ok(Math.abs(must(s.calc.q).value - 45) < 1e-9);
+    assert.equal(tokensToText(s.calc.tokens), '45° 0′ 0″');
+  });
+
+  it('continues an expression in progress', () => {
+    const typed = type(fresh(), `1' + `);
+    const s = reduce(typed, { type: 'calc/insertValue', value: quantity(24, 1) });
+    assert.deepEqual(must(s.calc.q), { value: 36, dim: 1 });
+  });
+
+  it('after = it starts a new expression instead of appending to the result', () => {
+    const done = send(type(fresh(), '1 + 1'), EQ);
+    const s = reduce(done, { type: 'calc/insertValue', value: quantity(24, 1) });
+    assert.deepEqual(s.calc.tokens.length, 1);
+    assert.equal(s.calc.committed, false);
+  });
+});
+
 describe('settings', () => {
   it('start at the plan defaults', () => {
     assert.deepEqual(fresh().settings, {

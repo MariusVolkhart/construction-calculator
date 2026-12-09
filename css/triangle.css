@@ -1,0 +1,120 @@
+/* Triangle solver: mode switch, fields, entry keys, solution picker, drawing, solved values. */
+@layer components {
+  #triangle-dialog {
+    &:has(input[value="right"]:checked) #tri-general,
+    &:has(input[value="general"]:checked) #tri-right { display: none; }
+  }
+
+  /* The pane is the scroller; a list that scrolls itself would be squeezed to the free height. */
+  .pane .list { overflow: visible; }
+
+  .fields .field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: end;
+    gap: 0.25rem 0.5rem;
+
+    label { grid-column: 1; }
+    button { color: var(--blue); padding: 0.6rem 0.25rem; }
+    &:focus-within label { color: var(--blue); }
+  }
+
+  .keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+
+    button {
+      min-width: 2.6rem;
+      padding: 0.5rem 0.6rem;
+      border-radius: var(--radius);
+      background: color-mix(in srgb, var(--blue) 14%, var(--bg-2));
+      color: var(--blue);
+      &:active { background: var(--fill); }
+    }
+  }
+
+  .choices {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--bg-2);
+
+    label { color: var(--label); font: -apple-system-subheadline; }
+  }
+
+  .drawing {
+    display: grid;
+    container-type: inline-size;
+    border-radius: var(--radius);
+    background: var(--bg-2);
+
+    svg {
+      grid-area: 1 / 1;
+      width: 100%;
+      height: auto;
+      max-height: 18rem;
+      font-size: 11px;
+    }
+    #tri-tags { pointer-events: none; }
+
+    .shape {
+      fill: color-mix(in srgb, var(--blue) 12%, transparent);
+      stroke: var(--blue);
+      stroke-width: 2;
+      stroke-linejoin: round;
+    }
+    .square { fill: none; stroke: var(--blue); stroke-width: 1.5; }
+    text {
+      fill: var(--label);
+      text-anchor: middle;
+      dominant-baseline: central;
+    }
+    .plain { fill: var(--label-2); }
+    .tag {
+      pointer-events: all;
+      cursor: pointer;
+      outline: none;
+
+      rect {
+        fill: color-mix(in srgb, var(--bg-2) 85%, var(--blue));
+        stroke: color-mix(in srgb, var(--blue) 50%, transparent);
+      }
+      &:active rect { fill: var(--fill); }
+      &:focus-visible rect { stroke: var(--blue); stroke-width: 2.5; }
+    }
+  }
+
+  .values .val {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 0.15rem 0.75rem;
+    padding: 0.6rem 0.75rem;
+
+    .name { color: var(--label-2); }
+    .num { text-align: end; overflow-wrap: anywhere; }
+    .err { grid-column: 2; text-align: end; color: var(--label-2); &:empty { display: none; } }
+    button { grid-row: 3; color: var(--blue); padding: 0.4rem 0; text-align: start; &:last-of-type { text-align: end; } }
+  }
+
+  #tri-regs {
+    max-width: min(22rem, calc(100% - 2rem));
+    max-height: 60dvh;
+    overflow-y: auto;
+    p { padding: 1rem; }
+  }
+
+  .settings {
+    .fractions li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.5rem 0.75rem;
+      button { color: var(--red); padding: 0.25rem; }
+    }
+    .add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+    .data { gap: 0.5rem; }
+  }
+}

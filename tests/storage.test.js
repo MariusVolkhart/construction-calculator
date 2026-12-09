@@ -1,8 +1,9 @@
 // @ts-check
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadState, createPersister, readSlice, getStorage } from '../js/state/storage.js';
+import { loadState, createPersister, readSlice, getStorage, serializeExport, parseImport } from '../js/state/storage.js';
 import { initialState, reduce, DEFAULT_SETTINGS } from '../js/state/reducer.js';
+import { value, message } from './helpers.js';
 
 /** @typedef {import('../js/state/storage.js').KeyValueStore} KeyValueStore */
 
@@ -211,5 +212,75 @@ describe('getStorage', () => {
       if (had) Object.defineProperty(globalThis, 'localStorage', had);
       else Reflect.deleteProperty(globalThis, 'localStorage');
     }
+  });
+});
+
+describe('export and import', () => {
+  /** @type {import('../js/state/actions.js').Data} */
+  const data = {
+    settings: { precision: 32, defaultFormat: 'decIn', quickFractions: ['1/2', '3/8'], angleFormat: 'dms' },
+    history: [
+      {
+        id: 'h1',
+        expression: `3' + 4"`,
+        result: { value: 40, dim: 1 },
+        format: 'ftInFrac',
+        resultText: `3' 4"`,
+        timestamp: 5,
+      },
+    ],
+    registers: [
+      { id: 'r1', label: 'Wall', value: { kind: 'quantity', q: { value: 96, dim: 1 }, format: 'inFrac' } },
+      { id: 'r2', label: 'Rafter', value: { kind: 'angle', rad: 0.5, format: 'pitch' } },
+    ],
+  };
+
+  /** @param {unknown} x @returns {string} */
+  const json = (x) => JSON.stringify(x);
+
+  it('writes settings, history, registers and the schema version of each', () => {
+    const file = JSON.parse(serializeExport(data));
+    assert.deepEqual(file.schema, { settings: 1, history: 1, registers: 1 });
+    assert.deepEqual(file.settings, data.settings);
+    assert.deepEqual(file.history, data.history);
+    assert.deepEqual(file.registers, data.registers);
+  });
+
+  it('round-trips unchanged', () => {
+    assert.deepEqual(value(parseImport(serializeExport(data))), data);
+  });
+
+  it('rejects text that is not JSON', () => {
+    assert.match(message(parseImport('not json')), /JSON/);
+  });
+
+  it('rejects JSON of another shape and names what is missing', () => {
+    assert.match(message(parseImport(json([1, 2]))), /export/i);
+    const file = JSON.parse(serializeExport(data));
+    delete file.registers;
+    assert.match(message(parseImport(json(file))), /registers/);
+  });
+
+  it('rejects a file written by a newer schema', () => {
+    const file = JSON.parse(serializeExport(data));
+    file.schema.history = 99;
+    assert.match(message(parseImport(json(file))), /newer/i);
+  });
+
+  it('rejects a missing or non-integer schema version', () => {
+    const file = JSON.parse(serializeExport(data));
+    delete file.schema.settings;
+    assert.match(message(parseImport(json(file))), /schema/i);
+  });
+
+  it('cleans each slice: malformed entries are dropped, bad settings fall back to defaults', () => {
+    const file = JSON.parse(serializeExport(data));
+    file.history.push({ id: 5 });
+    file.registers.push({ id: 'x', label: 'bad', value: { kind: 'quantity', q: { value: 'NaN', dim: 1 } } });
+    file.settings.precision = 5;
+    const got = value(parseImport(json(file)));
+    assert.equal(got.history.length, 1);
+    assert.equal(got.registers.length, 2);
+    assert.equal(got.settings.precision, DEFAULT_SETTINGS.precision);
   });
 });

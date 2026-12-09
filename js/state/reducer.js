@@ -265,6 +265,8 @@ export function reduce(state, action) {
       const r = state.registers.find((x) => x.id === action.id);
       return r ? enterValue(state, r.value, r.label || valueText(r.value, state.settings)) : state;
     }
+    case 'calc/insertValue':
+      return enterValue(state, action.value, valueText(action.value, state.settings));
     case 'history/delete':
       return state.history.some((h) => h.id === action.id) ? { ...state, history: state.history.filter((h) => h.id !== action.id) } : state;
     case 'history/clear':

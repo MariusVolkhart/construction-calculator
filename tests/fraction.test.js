@@ -8,8 +8,9 @@ import {
   formatRounded,
   roundingError,
   formatRoundingError,
+  parseQuickFraction,
 } from '../js/core/fraction.js';
-import { must } from './helpers.js';
+import { must, value, message } from './helpers.js';
 
 /** @typedef {import('../js/core/types.js').FractionPrecision} FractionPrecision */
 
@@ -187,3 +188,31 @@ describe('zero, carry, negatives', () => {
 function gcd(a, b) {
   return b === 0 ? a : gcd(b, a % b);
 }
+
+describe('parseQuickFraction', () => {
+  it('accepts a proper fraction with a power-of-two denominator and returns it reduced', () => {
+    assert.equal(value(parseQuickFraction('3/8', [])), '3/8');
+    assert.equal(value(parseQuickFraction(' 5 / 16 ', [])), '5/16');
+    assert.equal(value(parseQuickFraction('4/8', [])), '1/2');
+    assert.equal(value(parseQuickFraction('63/64', [])), '63/64');
+  });
+  it('rejects non-power-of-two denominators', () => {
+    assert.match(message(parseQuickFraction('1/3', [])), /power of two/);
+    assert.match(message(parseQuickFraction('5/11', [])), /power of two/);
+  });
+  it('rejects denominators outside 2..64', () => {
+    assert.match(message(parseQuickFraction('1/1', [])), /2, 4, 8, 16, 32 or 64/);
+    assert.match(message(parseQuickFraction('1/128', [])), /2, 4, 8, 16, 32 or 64/);
+  });
+  it('rejects improper, zero and malformed fractions', () => {
+    assert.match(message(parseQuickFraction('9/8', [])), /smaller/);
+    assert.match(message(parseQuickFraction('0/8', [])), /smaller|at least/);
+    assert.match(message(parseQuickFraction('3 8', [])), /like 3\/8/);
+    assert.match(message(parseQuickFraction('', [])), /like 3\/8/);
+    assert.match(message(parseQuickFraction('0.5', [])), /like 3\/8/);
+  });
+  it('rejects a fraction already in the list, including its unreduced form', () => {
+    assert.match(message(parseQuickFraction('1/2', ['1/2', '1/4'])), /already/);
+    assert.match(message(parseQuickFraction('2/4', ['1/2'])), /already/);
+  });
+});

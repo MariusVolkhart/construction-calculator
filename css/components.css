@@ -308,4 +308,41 @@
       & + button { border-inline-start: 0.5px solid var(--separator); }
     }
   }
+
+  .pane {
+    display: grid;
+    align-content: start;
+    gap: 0.75rem;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.25rem 1rem 1rem;
+
+    h2 { font: -apple-system-title2; }
+    > label, .field label { display: grid; gap: 0.25rem; color: var(--label-2); font: -apple-system-subheadline; }
+    fieldset { display: grid; gap: 0.5rem; min-width: 0; border: 0; padding: 0; }
+    legend { padding: 0; margin-bottom: 0.5rem; font: -apple-system-headline; }
+    select,
+    input[type="text"] {
+      width: 100%;
+      min-width: 0;
+      padding: 0.6rem 0.75rem;
+      border: 0;
+      border-radius: var(--radius);
+      background: var(--bg-2);
+      color: var(--label);
+      font: -apple-system-body;
+    }
+    .action {
+      padding: 0.7rem 1rem;
+      border-radius: var(--radius);
+      background: var(--bg-2);
+      color: var(--blue);
+      &:active { background: var(--fill); }
+    }
+    .answer { font: -apple-system-title1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .problem { color: var(--red); font: -apple-system-headline; &:empty { display: none; } }
+    .hint { color: var(--label-2); font: -apple-system-subheadline; &:empty, &[hidden] { display: none; } }
+  }
+  .alert .detail { padding-top: 0; font: -apple-system-subheadline; color: var(--label-2); }
 }

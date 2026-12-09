@@ -1,0 +1,172 @@
+// @ts-check
+// Unit converter: a category picker plus from/to unit pickers. Opening it with a result on the
+// display prefills the value; for a length, area or volume the category and source unit are preset
+// to the quantity's own base, so choosing one target unit shows the answer.
+
+import { CATEGORIES, CATEGORY_LABELS, unitsIn, getUnit, convert, baseUnitIdForDim } from '../core/units.js';
+import { ok, err } from '../core/types.js';
+import { query } from './dom.js';
+
+/** @typedef {import('../state/actions.js').AppStore} AppStore */
+/** @typedef {import('../core/types.js').Unit} Unit */
+/** @typedef {import('../core/types.js').UnitCategory} UnitCategory */
+/** @template T @typedef {import('../core/types.js').Result<T>} Result */
+
+const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+const RESULT_DIGITS = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 10, useGrouping: false });
+
+/**
+ * A number as editable text, without binary noise (120.00000000000001 becomes 120).
+ * @param {number} n
+ * @returns {string}
+ */
+function plain(n) {
+  return String(Number(n.toPrecision(12)));
+}
+
+/**
+ * Text in a unit's own terms to a number. Degrees-minutes-seconds uses the unit's own parser.
+ * @param {string} text
+ * @param {Unit} unit
+ * @returns {Result<number>}
+ */
+function readValue(text, unit) {
+  const t = text.trim().replace(/[−–]/g, '-');
+  if (t === '') return err('Enter a value');
+  if (unit.parse) {
+    const degrees = unit.parse(t);
+    return degrees === null ? err('Enter degrees like 36.87 or 36° 52′ 12″') : ok(degrees);
+  }
+  return NUMBER.test(t) ? ok(Number(t)) : err(`'${t}' is not a number`);
+}
+
+/**
+ * @param {Unit} unit
+ * @param {number} n in the unit's own terms
+ * @returns {string}
+ */
+function showValue(unit, n) {
+  return unit.format ? unit.format(n) : RESULT_DIGITS.format(n);
+}
+
+/**
+ * @param {HTMLSelectElement} select
+ * @param {readonly Unit[]} units
+ * @param {string} [placeholder] adds an empty first option with this text
+ */
+function fillUnits(select, units, placeholder) {
+  /** @type {HTMLOptionElement[]} */
+  const options = units.map((u) => new Option(`${u.name} (${u.symbol})`, u.id));
+  if (placeholder) options.unshift(new Option(placeholder, ''));
+  select.replaceChildren(...options);
+}
+
+/**
+ * @param {AppStore} store
+ * @param {HTMLDialogElement} dialog
+ */
+export function mountConvert(store, dialog) {
+  const { dispatch, getState } = store;
+  const category = query('#cv-category', HTMLSelectElement, dialog);
+  const input = query('#cv-value', HTMLInputElement, dialog);
+  const fromSelect = query('#cv-from', HTMLSelectElement, dialog);
+  const toSelect = query('#cv-to', HTMLSelectElement, dialog);
+  const out = query('#cv-result', HTMLOutputElement, dialog);
+  const msg = query('#cv-msg', HTMLElement, dialog);
+  const send = query('#cv-send', HTMLButtonElement, dialog);
+
+  /**
+   * The quantity that was prefilled and its unit, while the value is untouched: changing the source
+   * unit then re-expresses the same quantity instead of relabelling the number.
+   * @type {{ value: number, unit: string } | null}
+   */
+  let prefill = null;
+  /** @type {{ from: Unit, to: Unit, input: number, value: number } | null} */
+  let result = null;
+
+  /** @param {string} id @returns {Unit} */
+  const unitOf = (id) => {
+    const u = getUnit(id);
+    if (!u) throw new Error(`Unknown unit ${id}`);
+    return u;
+  };
+
+  category.replaceChildren(...CATEGORIES.map((c) => new Option(CATEGORY_LABELS[c], c)));
+
+  /** @param {string} c */
+  const setCategory = (c) => {
+    category.value = c;
+    const units = unitsIn(/** @type {UnitCategory} */ (c));
+    fillUnits(fromSelect, units);
+    fillUnits(toSelect, units, 'Choose a unit');
+  };
+
+  const render = () => {
+    result = null;
+    msg.textContent = '';
+    out.textContent = 'Choose a unit to convert to';
+    const to = getUnit(toSelect.value);
+    if (to) {
+      const from = unitOf(fromSelect.value);
+      const v = readValue(input.value, from);
+      const r = v.ok ? convert(v.value, from.id, to.id) : v;
+      if (v.ok && r.ok) {
+        result = { from, to, input: v.value, value: r.value };
+        out.textContent = `${showValue(to, r.value)} ${to.symbol}`;
+      } else if (!r.ok) {
+        out.textContent = '';
+        msg.textContent = r.error;
+      }
+    }
+    send.disabled = result === null;
+  };
+
+  category.addEventListener('change', () => {
+    prefill = null;
+    setCategory(category.value);
+    render();
+  });
+  fromSelect.addEventListener('change', () => {
+    if (prefill) {
+      const from = unitOf(fromSelect.value);
+      const r = convert(prefill.value, prefill.unit, from.id);
+      if (r.ok) input.value = from.format ? from.format(r.value) : plain(r.value);
+    }
+    render();
+  });
+  toSelect.addEventListener('change', render);
+  input.addEventListener('input', () => {
+    prefill = null;
+    render();
+  });
+
+  query('[data-dialog="convert-dialog"]', HTMLElement).addEventListener('click', () => {
+    const q = getState().calc.q;
+    if (!q) return;
+    const base = baseUnitIdForDim(q.dim);
+    if (base) {
+      setCategory(unitOf(base).category);
+      fromSelect.value = base;
+      toSelect.value = '';
+      prefill = { value: q.value, unit: base };
+    } else if (q.dim === 0) {
+      prefill = null;
+    } else {
+      return;
+    }
+    input.value = plain(q.value);
+    render();
+  });
+
+  send.addEventListener('click', () => {
+    if (!result) return;
+    const { from, to } = result;
+    // Same category, so from.toBase is the quantity's exact base value (in, in^2 or in^3).
+    const q = to.dim === undefined ? { value: result.value, dim: 0 } : { value: from.toBase(result.input), dim: to.dim };
+    dispatch({ type: 'calc/insertValue', value: { kind: 'quantity', q, format: getState().settings.defaultFormat } });
+    dialog.close();
+  });
+
+  setCategory(category.value);
+  render();
+}

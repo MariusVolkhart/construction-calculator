@@ -10,6 +10,9 @@ import { mountKeyboard } from './keyboard.js';
 import { mountDisplay } from './display.js';
 import { mountHistory } from './history.js';
 import { mountRegisters } from './registers.js';
+import { mountConvert } from './convert.js';
+import { mountTriangle } from './triangle-view.js';
+import { mountSettings } from './settings.js';
 
 /** Same breakpoint as the container query in css/layout.css (694px). */
 const WIDE = '(min-width: 694px)';
@@ -27,6 +30,9 @@ mountKeypad(store, query('.calc', HTMLElement));
 mountKeyboard(store);
 mountHistory(store, panel);
 mountRegisters(store, panel);
+mountConvert(store, query('#convert-dialog', HTMLDialogElement));
+mountTriangle(store, query('#triangle-dialog', HTMLDialogElement));
+mountSettings(store, query('#settings-dialog', HTMLDialogElement));
 
 /**
  * The history/registers panel is one node. On a narrow layout it moves into the sheet dialog while

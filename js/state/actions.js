@@ -65,6 +65,7 @@
  *   | { type: 'calc/cycleFormat' }
  *   | { type: 'calc/insertHistory', id: string }
  *   | { type: 'calc/insertRegister', id: string }
+ *   | { type: 'calc/insertValue', value: StoredValue }
  *   | { type: 'history/delete', id: string }
  *   | { type: 'history/clear' }
  *   | { type: 'registers/add', id: string, label: string, value: StoredValue }

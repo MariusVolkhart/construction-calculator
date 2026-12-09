@@ -5,12 +5,14 @@
 
 import { DEFAULT_SETTINGS } from './reducer.js';
 import { isFractionPrecision } from '../core/fraction.js';
+import { ok, err } from '../core/types.js';
 
 /** @typedef {import('./actions.js').State} State */
 /** @typedef {import('./actions.js').Data} Data */
 /** @typedef {import('./actions.js').Settings} Settings */
 /** @typedef {import('./actions.js').HistoryEntry} HistoryEntry */
 /** @typedef {import('./actions.js').Register} Register */
+/** @template T @typedef {import('../core/types.js').Result<T>} Result */
 /** @typedef {Pick<Storage, 'getItem' | 'setItem'>} KeyValueStore */
 /** @typedef {'settings' | 'history' | 'registers'} SliceName */
 
@@ -90,6 +92,19 @@ export function cleanRegisters(data) {
 }
 
 /**
+ * @param {unknown} data stored at schema version `from`
+ * @param {number} from
+ * @param {number} version current schema version
+ * @param {ReadonlyArray<(data: unknown) => unknown>} steps steps[n - 1] upgrades version n to n + 1
+ * @returns {unknown} data at `version`
+ */
+function migrate(data, from, version, steps) {
+  let upgraded = data;
+  for (let v = from; v < version; v++) upgraded = steps[v - 1](upgraded);
+  return upgraded;
+}
+
+/**
  * Reads one slice: parse, migrate step by step to `version`, then clean. Anything that goes wrong
  * (no storage, throw, bad JSON, no version, version newer than this code, failing step) yields
  * `clean(undefined)`, the empty value.
@@ -109,9 +124,7 @@ export function readSlice(storage, key, version, steps, clean) {
     if (!isObject(stored) || !Number.isInteger(stored.v) || /** @type {number} */ (stored.v) < 1 || /** @type {number} */ (stored.v) > version) {
       return clean(undefined);
     }
-    let data = stored.data;
-    for (let v = /** @type {number} */ (stored.v); v < version; v++) data = steps[v - 1](data);
-    return clean(data);
+    return clean(migrate(stored.data, /** @type {number} */ (stored.v), version, steps));
   } catch {
     return clean(undefined);
   }
@@ -159,4 +172,51 @@ export function createPersister(storage, initial) {
       }
     }
   };
+}
+
+const SLICE_NAMES = /** @type {SliceName[]} */ (Object.keys(SLICES));
+const CLEANERS = { settings: cleanSettings, history: cleanHistory, registers: cleanRegisters };
+
+/**
+ * The export file: every slice as stored plus the schema version of each, so a later app version
+ * can migrate it on import.
+ * @param {Data} data
+ * @returns {string} JSON text
+ */
+export function serializeExport(data) {
+  const schema = Object.fromEntries(SLICE_NAMES.map((n) => [n, SLICES[n].version]));
+  const { settings, history, registers } = data;
+  return JSON.stringify({ app: 'construction-calculator', schema, settings, history, registers }, null, 2);
+}
+
+/**
+ * Validates an export file: it must carry all three slices and a schema version for each that this
+ * code knows; each slice is then migrated and cleaned like stored data. Nothing throws.
+ * @param {string} text contents of the chosen file
+ * @returns {Result<Data>}
+ */
+export function parseImport(text) {
+  /** @type {unknown} */
+  let file;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    return err('This file is not valid JSON');
+  }
+  if (!isObject(file) || !isObject(file.schema)) return err('This is not a calculator export file (no schema version)');
+  /** @type {Partial<Data>} */
+  const out = {};
+  try {
+    for (const name of SLICE_NAMES) {
+      const { version, steps } = SLICES[name];
+      const from = file.schema[name];
+      if (!(name in file)) return err(`This export has no ${name}`);
+      if (typeof from !== 'number' || !Number.isInteger(from) || from < 1) return err(`This export has no schema version for ${name}`);
+      if (from > version) return err(`The ${name} in this file are from a newer version of the app`);
+      Object.assign(out, { [name]: CLEANERS[name](migrate(file[name], from, version, steps)) });
+    }
+  } catch {
+    return err('This export could not be upgraded to the current format');
+  }
+  return ok(/** @type {Data} */ (out));
 }
