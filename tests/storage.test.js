@@ -1,0 +1,215 @@
+// @ts-check
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadState, createPersister, readSlice, getStorage } from '../js/state/storage.js';
+import { initialState, reduce, DEFAULT_SETTINGS } from '../js/state/reducer.js';
+
+/** @typedef {import('../js/state/storage.js').KeyValueStore} KeyValueStore */
+
+/**
+ * In-memory storage that counts writes per key.
+ * @param {Record<string, string>} [seed]
+ * @returns {KeyValueStore & { data: Map<string, string>, writes: string[] }}
+ */
+function fakeStorage(seed = {}) {
+  const data = new Map(Object.entries(seed));
+  /** @type {string[]} */
+  const writes = [];
+  return {
+    data,
+    writes,
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => {
+      writes.push(k);
+      data.set(k, v);
+    },
+  };
+}
+
+/** @type {KeyValueStore} */
+const throwing = {
+  getItem() {
+    throw new Error('SecurityError');
+  },
+  setItem() {
+    throw new Error('QuotaExceededError');
+  },
+};
+
+const EMPTY = { settings: DEFAULT_SETTINGS, history: [], registers: [] };
+
+/** @param {unknown} data @param {number} [v] */
+const slice = (data, v = 1) => JSON.stringify({ v, data });
+
+const entry = {
+  id: 'h1',
+  expression: `5'`,
+  result: { value: 60, dim: 1 },
+  format: 'ftInFrac',
+  resultText: `5' 0"`,
+  timestamp: 5,
+};
+/** @type {import('../js/state/actions.js').Register} */
+const register = { id: 'r1', label: 'Wall', value: { kind: 'quantity', q: { value: 96, dim: 1 }, format: 'inFrac' } };
+
+describe('loadState', () => {
+  it('returns empty state when storage is missing', () => {
+    assert.deepEqual(loadState(null), EMPTY);
+  });
+
+  it('returns empty state when every access throws', () => {
+    assert.deepEqual(loadState(throwing), EMPTY);
+  });
+
+  it('returns empty state when storage has nothing', () => {
+    assert.deepEqual(loadState(fakeStorage()), EMPTY);
+  });
+
+  it('survives corrupt JSON and wrong shapes in each slice', () => {
+    const s = fakeStorage({
+      'cc.settings': '{not json',
+      'cc.history': slice('nope'),
+      'cc.registers': '42',
+    });
+    assert.deepEqual(loadState(s), EMPTY);
+  });
+
+  it('repairs invalid fields and drops invalid items, keeping the rest', () => {
+    const s = fakeStorage({
+      'cc.settings': slice({ precision: 3, defaultFormat: 'decIn', quickFractions: ['1/2', 'x', '1/0', 5], angleFormat: 'bogus' }),
+      'cc.history': slice([entry, { ...entry, id: 7 }, { ...entry, result: { value: NaN, dim: 1 } }, null]),
+      'cc.registers': slice([register, { id: 'r2', label: '', value: { kind: 'quantity', q: { value: 1 } } }]),
+    });
+    const loaded = loadState(s);
+    assert.deepEqual(loaded.settings, { ...DEFAULT_SETTINGS, defaultFormat: 'decIn', quickFractions: ['1/2'] });
+    assert.deepEqual(loaded.history, [entry]);
+    assert.deepEqual(loaded.registers, [register]);
+  });
+
+  it('ignores data written by a newer schema', () => {
+    const s = fakeStorage({ 'cc.history': slice([entry], 99) });
+    assert.deepEqual(loadState(s).history, []);
+  });
+
+  it('does not write while loading', () => {
+    const s = fakeStorage();
+    loadState(s);
+    assert.deepEqual(s.writes, []);
+  });
+});
+
+describe('readSlice migration', () => {
+  /** @param {unknown} d @returns {number[]} */
+  const clean = (d) => (Array.isArray(d) ? d.filter((n) => typeof n === 'number') : []);
+  /** v1 stored one number, v2 stored a list, v3 stores a list of doubled numbers */
+  const steps = [
+    (/** @type {unknown} */ d) => [d],
+    (/** @type {unknown} */ d) => (Array.isArray(d) ? d.map((n) => n * 2) : d),
+  ];
+
+  it('runs every step from the stored version up to the current one', () => {
+    assert.deepEqual(readSlice(fakeStorage({ k: slice(5, 1) }), 'k', 3, steps, clean), [10]);
+    assert.deepEqual(readSlice(fakeStorage({ k: slice([5, 6], 2) }), 'k', 3, steps, clean), [10, 12]);
+  });
+
+  it('passes current-version data through unchanged', () => {
+    assert.deepEqual(readSlice(fakeStorage({ k: slice([5, 6], 3) }), 'k', 3, steps, clean), [5, 6]);
+  });
+
+  it('treats a version newer than the code, or a missing version, as empty', () => {
+    assert.deepEqual(readSlice(fakeStorage({ k: slice([5], 4) }), 'k', 3, steps, clean), []);
+    assert.deepEqual(readSlice(fakeStorage({ k: JSON.stringify({ data: [5] }) }), 'k', 3, steps, clean), []);
+  });
+
+  it('treats a throwing migration step as empty', () => {
+    const boom = [
+      () => {
+        throw new Error('bad');
+      },
+    ];
+    assert.deepEqual(readSlice(fakeStorage({ k: slice(1, 1) }), 'k', 2, boom, clean), []);
+  });
+});
+
+describe('createPersister', () => {
+  it('writes each slice as { v, data } under its own key, only when its reference changed', () => {
+    const s = fakeStorage();
+    const state0 = initialState();
+    const persist = createPersister(s, state0);
+    persist(state0);
+    assert.deepEqual(s.writes, []);
+
+    const state1 = reduce(state0, { type: 'settings/update', patch: { precision: 32 } });
+    persist(state1);
+    assert.deepEqual(s.writes, ['cc.settings']);
+    assert.deepEqual(JSON.parse(s.data.get('cc.settings') ?? ''), { v: 1, data: state1.settings });
+
+    persist(state1);
+    assert.deepEqual(s.writes, ['cc.settings']);
+
+    const state2 = reduce(state1, { type: 'registers/add', id: 'r1', label: 'Wall', value: register.value });
+    persist(state2);
+    assert.deepEqual(s.writes, ['cc.settings', 'cc.registers']);
+
+    const typed = reduce(state2, { type: 'calc/input', tokens: [{ t: 'digit', d: '1' }] });
+    persist(typed);
+    assert.deepEqual(s.writes, ['cc.settings', 'cc.registers']);
+  });
+
+  it('round-trips through loadState', () => {
+    const s = fakeStorage();
+    const persist = createPersister(s, initialState());
+    let state = initialState();
+    state = reduce(state, { type: 'settings/update', patch: { precision: 8, quickFractions: ['1/2', '3/4'] } });
+    state = reduce(state, { type: 'registers/add', id: 'r1', label: 'Wall', value: register.value });
+    state = reduce(state, { type: 'calc/input', tokens: [{ t: 'digit', d: '5' }, { t: 'unit', u: 'ft' }] });
+    state = reduce(state, { type: 'calc/evaluate', id: 'h1', timestamp: 5 });
+    persist(state);
+    const loaded = loadState(s);
+    assert.deepEqual(loaded.settings, state.settings);
+    assert.deepEqual(loaded.history, state.history);
+    assert.deepEqual(loaded.registers, state.registers);
+  });
+
+  it('keeps working when every write throws, trying once per changed slice', () => {
+    let attempts = 0;
+    /** @type {KeyValueStore} */
+    const quota = {
+      getItem: () => null,
+      setItem() {
+        attempts++;
+        throw new Error('QuotaExceededError');
+      },
+    };
+    const state0 = initialState();
+    const persist = createPersister(quota, state0);
+    const state1 = reduce(state0, { type: 'settings/update', patch: { precision: 4 } });
+    persist(state1);
+    persist(state1);
+    assert.equal(attempts, 1);
+  });
+
+  it('does nothing without storage', () => {
+    const state0 = initialState();
+    const persist = createPersister(null, state0);
+    assert.equal(persist(reduce(state0, { type: 'settings/update', patch: { precision: 4 } })), undefined);
+  });
+});
+
+describe('getStorage', () => {
+  it('returns null when reading localStorage throws', () => {
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('SecurityError');
+      },
+    });
+    try {
+      assert.equal(getStorage(), null);
+    } finally {
+      if (had) Object.defineProperty(globalThis, 'localStorage', had);
+      else Reflect.deleteProperty(globalThis, 'localStorage');
+    }
+  });
+});

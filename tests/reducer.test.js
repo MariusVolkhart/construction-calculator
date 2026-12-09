@@ -1,0 +1,385 @@
+// @ts-check
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { reduce, initialState, DEFAULT_SETTINGS } from '../js/state/reducer.js';
+import { textToTokens, tokensToText } from '../js/core/tokens.js';
+import { must, value } from './helpers.js';
+
+/** @typedef {import('../js/state/reducer.js').State} State */
+/** @typedef {import('../js/state/actions.js').Action} Action */
+/** @typedef {import('../js/core/types.js').StoredValue} StoredValue */
+
+/**
+ * @param {State} state
+ * @param {...Action} actions
+ * @returns {State}
+ */
+function send(state, ...actions) {
+  return actions.reduce(reduce, state);
+}
+
+/**
+ * @param {State} state
+ * @param {string} text keyboard-style text, entered as one input action
+ * @returns {State}
+ */
+function type(state, text) {
+  return reduce(state, { type: 'calc/input', tokens: value(textToTokens(text)) });
+}
+
+/** @type {Action} */
+const EQ = { type: 'calc/evaluate', id: 'h1', timestamp: 1000 };
+
+/** @param {number} v @param {number} dim @returns {StoredValue} */
+const quantity = (v, dim) => ({ kind: 'quantity', q: { value: v, dim }, format: 'ftInFrac' });
+
+const fresh = () => initialState();
+
+describe('evaluate and history', () => {
+  it('appends a history entry with expression, result, format, timestamp', () => {
+    const s = send(type(fresh(), `12' 7 3/8" + 3/8"`), EQ);
+    assert.equal(s.history.length, 1);
+    const e = s.history[0];
+    assert.equal(e.id, 'h1');
+    assert.equal(e.expression, `12' 7 3/8" + 3/8"`);
+    assert.deepEqual(e.result, { value: 151.75, dim: 1 });
+    assert.equal(e.format, 'ftInFrac');
+    assert.equal(e.resultText, `12' 7 3/4"`);
+    assert.equal(e.timestamp, 1000);
+    assert.equal(s.calc.committed, true);
+    assert.deepEqual(s.calc.q, e.result);
+  });
+
+  it("10' × 8' is an area; the history entry keeps its dimension", () => {
+    const s = send(type(fresh(), `10' * 8'`), EQ);
+    assert.deepEqual(s.history[0].result, { value: 11520, dim: 2 });
+    assert.equal(s.history[0].resultText, '80 ft²');
+  });
+
+  it('newest entry comes first', () => {
+    const t = send(
+      type(fresh(), '1 + 1'),
+      EQ,
+      { type: 'calc/clear' },
+      { type: 'calc/input', tokens: value(textToTokens('3 + 3')) },
+      { type: 'calc/evaluate', id: 'h2', timestamp: 2000 },
+    );
+    assert.deepEqual(
+      t.history.map((e) => e.id),
+      ['h2', 'h1'],
+    );
+  });
+
+  it("5' + 3'×2' is a dimension error, adds no history, and clears on the next key", () => {
+    const s = send(type(fresh(), `5' + 3' * 2'`), EQ);
+    assert.equal(s.history.length, 0);
+    assert.match(must(s.calc.error), /length and area/i);
+    const t = type(s, '1');
+    assert.equal(t.calc.error, null);
+  });
+
+  it('= on an empty or already evaluated expression changes nothing', () => {
+    const s0 = fresh();
+    assert.equal(reduce(s0, EQ), s0);
+    const s1 = send(type(s0, '1 + 1'), EQ);
+    assert.equal(reduce(s1, { type: 'calc/evaluate', id: 'h2', timestamp: 2 }), s1);
+  });
+
+  it('missing parentheses are closed in the stored expression', () => {
+    const s = send(type(fresh(), '2 * (3 + 4'), EQ);
+    assert.equal(s.history[0].expression, '2 × (3 + 4)');
+    assert.equal(s.history[0].result.value, 14);
+  });
+
+  it('typing after = starts over; an operator continues from the result', () => {
+    const done = send(type(fresh(), `2' + 2'`), EQ);
+    const fresh1 = type(done, '7');
+    assert.equal(tokensToText(fresh1.calc.tokens), '7');
+    assert.equal(fresh1.calc.committed, false);
+    const cont = type(done, ' + 1\'');
+    assert.equal(tokensToText(cont.calc.tokens), `4' 0" + 1'`);
+    assert.deepEqual(cont.calc.q, { value: 60, dim: 1 });
+  });
+
+  it('delete removes one entry, clear removes all', () => {
+    let s = send(type(fresh(), '1 + 1'), EQ, { type: 'calc/clear' });
+    s = send(type(s, '2 + 2'), { type: 'calc/evaluate', id: 'h2', timestamp: 2 });
+    s = reduce(s, { type: 'history/delete', id: 'h1' });
+    assert.deepEqual(
+      s.history.map((e) => e.id),
+      ['h2'],
+    );
+    assert.equal(reduce(s, { type: 'history/delete', id: 'nope' }), s);
+    assert.deepEqual(reduce(s, { type: 'history/clear' }).history, []);
+  });
+});
+
+describe('format cycle', () => {
+  it('re-formats only: same quantity, tokens and history', () => {
+    const done = send(type(fresh(), `12' 7 3/8"`), EQ);
+    const cycled = reduce(done, { type: 'calc/cycleFormat' });
+    assert.equal(cycled.calc.q, done.calc.q);
+    assert.equal(cycled.calc.tokens, done.calc.tokens);
+    assert.equal(cycled.history, done.history);
+    assert.equal(cycled.calc.format, 'inFrac');
+    const order = [];
+    let s = done;
+    for (let i = 0; i < 5; i++) {
+      s = reduce(s, { type: 'calc/cycleFormat' });
+      order.push(s.calc.format);
+    }
+    assert.deepEqual(order, ['inFrac', 'decFt', 'decIn', 'metric', 'ftInFrac']);
+  });
+
+  it('works on the live result before =, and does nothing without a result', () => {
+    const live = type(fresh(), `5'`);
+    assert.equal(reduce(live, { type: 'calc/cycleFormat' }).calc.format, 'inFrac');
+    const empty = fresh();
+    assert.equal(reduce(empty, { type: 'calc/cycleFormat' }), empty);
+  });
+
+  it('a result cycled before = is recorded in the format shown', () => {
+    const s = send(type(fresh(), `5'`), { type: 'calc/cycleFormat' }, EQ);
+    assert.equal(s.history[0].format, 'inFrac');
+    assert.equal(s.history[0].resultText, '60"');
+  });
+});
+
+describe('entry', () => {
+  it('space after a foot mark is ignored', () => {
+    const s = type(fresh(), `12' 7`);
+    assert.equal(s.calc.tokens.some((t) => t.t === 'space'), false);
+    assert.deepEqual(s.calc.q, { value: 151, dim: 1 });
+  });
+
+  it('√ wraps the current operand, or opens √( when there is none', () => {
+    const wrapped = reduce(type(fresh(), '3 + 16'), { type: 'calc/func', f: 'sqrt' });
+    assert.equal(tokensToText(wrapped.calc.tokens), '3 + √(16)');
+    assert.deepEqual(wrapped.calc.q, { value: 7, dim: 0 });
+    const open = reduce(type(fresh(), '3 + '), { type: 'calc/func', f: 'sqrt' });
+    assert.equal(tokensToText(open.calc.tokens), '3 + √(');
+    const recip = reduce(type(fresh(), '4'), { type: 'calc/func', f: 'recip' });
+    assert.equal(tokensToText(recip.calc.tokens), '1/x(4)');
+    assert.equal(recip.calc.q?.value, 0.25);
+  });
+
+  it('√ wraps a whole ft-in operand and a parenthesised group', () => {
+    const s = reduce(type(fresh(), `2' * 2' + 9' 9"`), { type: 'calc/func', f: 'sqrt' });
+    assert.equal(tokensToText(s.calc.tokens), `2' × 2' + √(9' 9")`);
+    const g = reduce(type(fresh(), '(1 + 3)'), { type: 'calc/func', f: 'sqrt' });
+    assert.equal(tokensToText(g.calc.tokens), '√((1 + 3))');
+  });
+
+  it('± toggles a unary minus on the current operand', () => {
+    const neg = reduce(type(fresh(), '2 + 5'), { type: 'calc/neg' });
+    assert.equal(tokensToText(neg.calc.tokens), '2 + −5');
+    assert.equal(neg.calc.q?.value, -3);
+    const back = reduce(neg, { type: 'calc/neg' });
+    assert.equal(tokensToText(back.calc.tokens), '2 + 5');
+    const pending = reduce(type(fresh(), '2 × '), { type: 'calc/neg' });
+    assert.equal(tokensToText(pending.calc.tokens), '2 × −');
+  });
+
+  it('backspace removes one whole token and un-commits a result', () => {
+    const s = reduce(type(fresh(), `12' 7`), { type: 'calc/backspace' });
+    assert.equal(tokensToText(s.calc.tokens), `12'`);
+    const done = send(type(fresh(), '1 + 1'), EQ);
+    const edited = reduce(done, { type: 'calc/backspace' });
+    assert.equal(tokensToText(edited.calc.tokens), '1 +');
+    assert.equal(edited.calc.committed, false);
+    const empty = fresh();
+    assert.equal(reduce(empty, { type: 'calc/backspace' }), empty);
+  });
+
+  it('clear resets the expression but keeps history', () => {
+    const s = send(type(fresh(), '1 + 1'), EQ, { type: 'calc/clear' });
+    assert.deepEqual(s.calc.tokens, []);
+    assert.equal(s.calc.q, null);
+    assert.equal(s.calc.committed, false);
+    assert.equal(s.history.length, 1);
+  });
+});
+
+describe('inserting values', () => {
+  it('a history result is inserted as a full-precision value token', () => {
+    const done = send(type(fresh(), `7' 3/8" * 1`), EQ);
+    const s = send(done, { type: 'calc/clear' }, { type: 'calc/insertHistory', id: 'h1' });
+    const tok = s.calc.tokens[0];
+    assert.equal(tok.t, 'value');
+    assert.deepEqual(s.calc.q, { value: 84.375, dim: 1 });
+    const sum = type(s, ` + 1'`);
+    assert.deepEqual(sum.calc.q, { value: 96.375, dim: 1 });
+  });
+
+  it('inserting a history result after = replaces the shown result', () => {
+    const s = send(type(fresh(), '2 + 2'), EQ, { type: 'calc/insertHistory', id: 'h1' });
+    assert.equal(s.calc.committed, false);
+    assert.equal(s.calc.tokens.length, 1);
+  });
+
+  it('an unknown id changes nothing', () => {
+    const s = fresh();
+    assert.equal(reduce(s, { type: 'calc/insertHistory', id: 'x' }), s);
+    assert.equal(reduce(s, { type: 'calc/insertRegister', id: 'x' }), s);
+  });
+});
+
+describe('registers', () => {
+  /** @param {string} id @param {string} label @param {StoredValue} v @returns {Action} */
+  const add = (id, label, v) => ({ type: 'registers/add', id, label, value: v });
+  const three = () =>
+    send(fresh(), add('r1', 'Wall', quantity(120, 1)), add('r2', '', quantity(48, 1)), add('r3', 'Stud', quantity(16, 1)));
+
+  it('store-new appends a register with value, dimension and format', () => {
+    const s = three();
+    assert.deepEqual(
+      s.registers.map((r) => r.id),
+      ['r1', 'r2', 'r3'],
+    );
+    assert.deepEqual(s.registers[0], { id: 'r1', label: 'Wall', value: quantity(120, 1) });
+  });
+
+  it('overwrite replaces the value and keeps id, label and position', () => {
+    const s = reduce(three(), { type: 'registers/overwrite', id: 'r1', value: quantity(144, 2) });
+    assert.deepEqual(s.registers[0], { id: 'r1', label: 'Wall', value: quantity(144, 2) });
+    assert.equal(s.registers.length, 3);
+  });
+
+  it('rename sets or clears the label', () => {
+    let s = reduce(three(), { type: 'registers/rename', id: 'r2', label: 'Header' });
+    assert.equal(s.registers[1].label, 'Header');
+    s = reduce(s, { type: 'registers/rename', id: 'r2', label: '' });
+    assert.equal(s.registers[1].label, '');
+  });
+
+  it('reorder moves up or down and stops at the ends', () => {
+    const s = three();
+    const down = reduce(s, { type: 'registers/move', id: 'r1', delta: 1 });
+    assert.deepEqual(
+      down.registers.map((r) => r.id),
+      ['r2', 'r1', 'r3'],
+    );
+    const up = reduce(down, { type: 'registers/move', id: 'r3', delta: -1 });
+    assert.deepEqual(
+      up.registers.map((r) => r.id),
+      ['r2', 'r3', 'r1'],
+    );
+    assert.equal(reduce(s, { type: 'registers/move', id: 'r1', delta: -1 }), s);
+    assert.equal(reduce(s, { type: 'registers/move', id: 'r3', delta: 1 }), s);
+  });
+
+  it('delete removes only that register', () => {
+    const s = reduce(three(), { type: 'registers/delete', id: 'r2' });
+    assert.deepEqual(
+      s.registers.map((r) => r.id),
+      ['r1', 'r3'],
+    );
+  });
+
+  it('inserted as an operand a register keeps its dimension', () => {
+    const base = send(fresh(), add('r1', 'Wall', quantity(120, 1)), add('r2', '', quantity(96, 1)));
+    const area = send(
+      base,
+      { type: 'calc/insertRegister', id: 'r1' },
+      { type: 'calc/input', tokens: [{ t: 'op', op: '*' }] },
+      { type: 'calc/insertRegister', id: 'r2' },
+      EQ,
+    );
+    assert.deepEqual(area.history[0].result, { value: 11520, dim: 2 });
+    assert.equal(area.history[0].expression, `Wall × 8' 0"`);
+    const sum = send(
+      base,
+      { type: 'calc/insertRegister', id: 'r1' },
+      { type: 'calc/input', tokens: [{ t: 'op', op: '+' }] },
+      { type: 'calc/insertRegister', id: 'r2' },
+    );
+    assert.deepEqual(sum.calc.q, { value: 216, dim: 1 });
+  });
+
+  it('a length register cannot be added to a number', () => {
+    const s = send(
+      fresh(),
+      add('r1', '', quantity(120, 1)),
+      { type: 'calc/insertRegister', id: 'r1' },
+      { type: 'calc/input', tokens: value(textToTokens('+ 5')) },
+      EQ,
+    );
+    assert.match(must(s.calc.error), /length/);
+  });
+
+  it('an angle register enters as dimensionless decimal degrees', () => {
+    const s = send(
+      fresh(),
+      add('a1', 'Pitch', { kind: 'angle', rad: Math.PI / 4, format: 'deg' }),
+      { type: 'calc/insertRegister', id: 'a1' },
+    );
+    assert.equal(s.calc.q?.dim, 0);
+    assert.ok(Math.abs(must(s.calc.q).value - 45) < 1e-9);
+  });
+});
+
+describe('settings', () => {
+  it('start at the plan defaults', () => {
+    assert.deepEqual(fresh().settings, {
+      precision: 16,
+      defaultFormat: 'ftInFrac',
+      quickFractions: ['1/2', '1/4', '1/8', '1/16'],
+      angleFormat: 'deg',
+    });
+    assert.deepEqual(fresh().settings, DEFAULT_SETTINGS);
+  });
+
+  it('update changes only the given fields', () => {
+    const s = reduce(fresh(), { type: 'settings/update', patch: { precision: 32 } });
+    assert.equal(s.settings.precision, 32);
+    assert.equal(s.settings.defaultFormat, 'ftInFrac');
+    const t = reduce(s, {
+      type: 'settings/update',
+      patch: { defaultFormat: 'decIn', quickFractions: ['1/2', '3/4'], angleFormat: 'pitch' },
+    });
+    assert.deepEqual(t.settings, {
+      precision: 32,
+      defaultFormat: 'decIn',
+      quickFractions: ['1/2', '3/4'],
+      angleFormat: 'pitch',
+    });
+  });
+
+  it('precision and default format apply to the next result', () => {
+    let s = reduce(fresh(), { type: 'settings/update', patch: { precision: 2, defaultFormat: 'decIn' } });
+    s = send(type(s, '7 3/8"'), EQ);
+    assert.equal(s.history[0].format, 'decIn');
+    assert.equal(s.history[0].resultText, '7.375 in');
+    assert.equal(reduce(s, { type: 'settings/update', patch: {} }), s);
+  });
+});
+
+describe('import', () => {
+  it('replaces settings, history and registers', () => {
+    const before = send(type(fresh(), '1 + 1'), EQ, {
+      type: 'registers/add',
+      id: 'r1',
+      label: 'old',
+      value: quantity(1, 1),
+    });
+    const entry = must(before.history[0]);
+    const s = reduce(before, {
+      type: 'data/import',
+      data: {
+        settings: { ...DEFAULT_SETTINGS, precision: 64 },
+        history: [{ ...entry, id: 'imp' }],
+        registers: [{ id: 'r9', label: 'new', value: quantity(5, 1) }],
+      },
+    });
+    assert.equal(s.settings.precision, 64);
+    assert.deepEqual(
+      s.history.map((e) => e.id),
+      ['imp'],
+    );
+    assert.deepEqual(
+      s.registers.map((r) => r.id),
+      ['r9'],
+    );
+    assert.deepEqual(s.calc.tokens, []);
+  });
+});

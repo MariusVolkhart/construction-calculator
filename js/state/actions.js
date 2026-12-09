@@ -1,0 +1,79 @@
+// @ts-check
+// State shapes and actions. Ids and timestamps come from the dispatcher, never the reducer.
+
+/** @typedef {import('../core/types.js').Token} Token */
+/** @typedef {import('../core/types.js').Quantity} Quantity */
+/** @typedef {import('../core/types.js').StoredValue} StoredValue */
+/** @typedef {import('../core/types.js').DisplayFormat} DisplayFormat */
+/** @typedef {import('../core/types.js').FractionPrecision} FractionPrecision */
+/** @typedef {import('../core/types.js').AngleFormat} AngleFormat */
+
+/**
+ * @typedef {{
+ *   readonly precision: FractionPrecision,
+ *   readonly defaultFormat: DisplayFormat,
+ *   readonly quickFractions: readonly string[],
+ *   readonly angleFormat: AngleFormat,
+ * }} Settings
+ */
+
+/**
+ * @typedef {{
+ *   readonly id: string,
+ *   readonly expression: string,
+ *   readonly result: Quantity,
+ *   readonly format: DisplayFormat,
+ *   readonly resultText: string,
+ *   readonly timestamp: number,
+ * }} HistoryEntry
+ */
+
+/** @typedef {{ readonly id: string, readonly label: string, readonly value: StoredValue }} Register */
+
+/**
+ * `q` is the live result (null while incomplete or invalid); `error` is set by a failed `=`;
+ * `format` null means Settings.defaultFormat.
+ * @typedef {{
+ *   readonly tokens: readonly Token[],
+ *   readonly q: Quantity | null,
+ *   readonly error: string | null,
+ *   readonly committed: boolean,
+ *   readonly format: DisplayFormat | null,
+ * }} Calc
+ */
+
+/**
+ * @typedef {{
+ *   readonly settings: Settings,
+ *   readonly history: readonly HistoryEntry[],
+ *   readonly registers: readonly Register[],
+ *   readonly calc: Calc,
+ * }} State
+ */
+
+/** @typedef {import('./store.js').Store<State, Action>} AppStore */
+
+/** @typedef {{ settings: Settings, history: readonly HistoryEntry[], registers: readonly Register[] }} Data */
+
+/**
+ * @typedef {{ type: 'calc/input', tokens: Token[] }
+ *   | { type: 'calc/func', f: 'sqrt' | 'recip' }
+ *   | { type: 'calc/neg' }
+ *   | { type: 'calc/backspace' }
+ *   | { type: 'calc/clear' }
+ *   | { type: 'calc/evaluate', id: string, timestamp: number }
+ *   | { type: 'calc/cycleFormat' }
+ *   | { type: 'calc/insertHistory', id: string }
+ *   | { type: 'calc/insertRegister', id: string }
+ *   | { type: 'history/delete', id: string }
+ *   | { type: 'history/clear' }
+ *   | { type: 'registers/add', id: string, label: string, value: StoredValue }
+ *   | { type: 'registers/overwrite', id: string, value: StoredValue }
+ *   | { type: 'registers/rename', id: string, label: string }
+ *   | { type: 'registers/move', id: string, delta: -1 | 1 }
+ *   | { type: 'registers/delete', id: string }
+ *   | { type: 'settings/update', patch: Partial<Settings> }
+ *   | { type: 'data/import', data: Data }} Action
+ */
+
+export {};

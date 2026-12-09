@@ -1,0 +1,65 @@
+/* One breakpoint, 694px: the .app container is as wide as the window, so Split View and Slide
+   Over resizes switch the layout. js/ui/app.js uses the same number for matchMedia. */
+@layer layout {
+  html, body {
+    height: 100%;
+    overflow: hidden;
+  }
+  .app {
+    container: app / inline-size;
+    height: 100dvh;
+  }
+  .shell {
+    height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "bar" "calc";
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+
+    & > .toolbar { grid-area: bar; }
+    & > .calc { grid-area: calc; }
+    & > .panel { grid-area: panel; }
+
+    @container app (width < 694px) {
+      & > .panel { display: none; }
+    }
+    @container app (width >= 694px) {
+      grid-template-columns: minmax(0, 1fr) clamp(18rem, 36cqw, 26rem);
+      grid-template-areas: "bar bar" "calc panel";
+      .sheet-btn { display: none; }
+    }
+  }
+  .panel {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 0.5rem;
+    min-height: 0;
+  }
+  .calc {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 0;
+    padding: 0.5rem 0.75rem 0.75rem;
+    max-width: 44rem;
+    margin-inline: auto;
+    width: 100%;
+  }
+  .display { flex: 1 1 6rem; }
+  .quick { flex: none; height: 2.6rem; }
+  .keypad { flex: none; height: clamp(15rem, 58dvh, 34rem); }
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    .calc {
+      display: grid;
+      max-width: none;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: minmax(0, 1fr) auto;
+      column-gap: 0.75rem;
+    }
+    .display { grid-area: 1 / 1; }
+    .quick { grid-area: 2 / 1; }
+    .keypad { grid-area: 1 / 2 / 3 / 3; height: 100%; }
+  }
+}

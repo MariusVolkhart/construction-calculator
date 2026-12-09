@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Calculator">
+<link rel="icon" href="data:,">
+<title>Construction Calculator</title>
+<style>@layer reset, tokens, base, layout, components, utilities;</style>
+<link rel="stylesheet" href="css/reset.css">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/components.css">
+<link rel="stylesheet" href="css/utilities.css">
+<script type="module" src="js/ui/app.js"></script>
+</head>
+<body>
+<div class="app"><div class="shell">
+  <header class="toolbar">
+    <button type="button" data-dialog="convert-dialog">Convert</button>
+    <button type="button" data-dialog="triangle-dialog">Triangle</button>
+    <button type="button" data-dialog="settings-dialog">Settings</button>
+    <button type="button" id="sheet-btn" class="sheet-btn" aria-label="History and registers">History</button>
+  </header>
+  <main class="calc">
+    <section class="display" data-state="empty" aria-label="Display">
+      <div class="expr-box"><p id="expr"></p></div>
+      <button type="button" class="result" data-k="fmt"><span id="res">0</span><small id="err"></small><span class="sr-only">, tap to change display format</span></button>
+      <p id="msg" role="alert"></p>
+    </section>
+    <div id="quick" class="quick" role="group" aria-label="Quick fractions"></div>
+    <div class="keypad" role="group" aria-label="Keypad">
+      <button type="button" class="fn" data-k="clear" aria-label="Clear">C</button>
+      <button type="button" class="fn" data-k="back" aria-label="Backspace">⌫</button>
+      <button type="button" class="fn" data-k="lp" aria-label="Open parenthesis">(</button>
+      <button type="button" class="fn" data-k="rp" aria-label="Close parenthesis">)</button>
+      <button type="button" class="op" data-k="div" aria-label="Divide">÷</button>
+      <button type="button" class="fn" data-k="sqrt" aria-label="Square root">√</button>
+      <button type="button" class="fn" data-k="sq" aria-label="Square">x²</button>
+      <button type="button" class="fn" data-k="recip" aria-label="Reciprocal">1/x</button>
+      <button type="button" class="fn" data-k="pct" aria-label="Percent">%</button>
+      <button type="button" class="op" data-k="mul" aria-label="Multiply">×</button>
+      <button type="button" data-k="7">7</button>
+      <button type="button" data-k="8">8</button>
+      <button type="button" data-k="9">9</button>
+      <button type="button" class="fn" data-k="ft" aria-label="Feet">ft</button>
+      <button type="button" class="op" data-k="sub" aria-label="Subtract">−</button>
+      <button type="button" data-k="4">4</button>
+      <button type="button" data-k="5">5</button>
+      <button type="button" data-k="6">6</button>
+      <button type="button" class="fn" data-k="in" aria-label="Inches">in</button>
+      <button type="button" class="op" data-k="add" aria-label="Add">+</button>
+      <button type="button" data-k="1">1</button>
+      <button type="button" data-k="2">2</button>
+      <button type="button" data-k="3">3</button>
+      <button type="button" class="fn" data-k="frac" aria-label="Fraction bar">/</button>
+      <button type="button" class="eq" data-k="eq" aria-label="Equals">=</button>
+      <button type="button" class="zero" data-k="0">0</button>
+      <button type="button" data-k="dot" aria-label="Decimal point">.</button>
+      <button type="button" class="fn" data-k="neg" aria-label="Toggle sign">±</button>
+    </div>
+  </main>
+  <aside id="panel" class="panel" aria-label="History and registers">
+    <div class="tabs" role="radiogroup" aria-label="Show">
+      <label><input type="radio" name="tab" value="history" class="sr-only" checked>History</label>
+      <label><input type="radio" name="tab" value="registers" class="sr-only">Registers</label>
+    </div>
+    <section class="history" aria-label="History">
+      <div class="bar"><button type="button" data-a="clear">Clear all</button></div>
+      <ul id="history-list" class="list"></ul>
+      <p class="empty">No calculations yet.</p>
+    </section>
+    <section class="registers" aria-label="Registers">
+      <div class="bar"><button type="button" data-a="add">Store result</button></div>
+      <ul id="register-list" class="list"></ul>
+      <p class="empty">No registers yet. Store a result to keep it here.</p>
+    </section>
+    <div id="entry-menu" class="menu" popover role="group" aria-label="Entry actions">
+      <button type="button" data-a="copy">Copy</button>
+      <button type="button" data-a="save">Save to register</button>
+      <button type="button" data-a="del" class="danger">Delete</button>
+    </div>
+  </aside>
+</div></div>
+
+<dialog id="sheet" class="sheet" aria-label="History and registers">
+  <form method="dialog"><button class="grabber" aria-label="Close history and registers"></button></form>
+</dialog>
+<dialog id="convert-dialog" class="sheet" aria-label="Convert units">
+  <form method="dialog"><button class="grabber" aria-label="Close converter"></button></form>
+</dialog>
+<dialog id="triangle-dialog" class="sheet" aria-label="Triangle solver">
+  <form method="dialog"><button class="grabber" aria-label="Close triangle solver"></button></form>
+</dialog>
+<dialog id="settings-dialog" class="sheet" aria-label="Settings">
+  <form method="dialog"><button class="grabber" aria-label="Close settings"></button></form>
+</dialog>
+<dialog id="clear-dialog" class="alert" aria-labelledby="clear-title">
+  <form method="dialog">
+    <p id="clear-title">Clear all history?</p>
+    <button value="cancel">Cancel</button>
+    <button value="clear" class="danger">Clear</button>
+  </form>
+</dialog>
+
+<template id="history-row">
+  <li class="swipe">
+    <div class="front">
+      <button type="button" class="entry" data-a="insert"><span class="what"></span><b class="res"></b><time></time></button>
+      <button type="button" class="more" data-a="more" aria-label="More actions">…</button>
+    </div>
+    <button type="button" class="del" data-a="del" aria-label="Delete entry">Delete</button>
+  </li>
+</template>
+<template id="register-row">
+  <li class="reg">
+    <input class="name" type="text" placeholder="Name (optional)" aria-label="Register name" maxlength="40" autocomplete="off" enterkeyhint="done">
+    <button type="button" class="value" data-a="insert"></button>
+    <button type="button" data-a="over" aria-label="Replace with current result">Replace</button>
+    <button type="button" data-a="up" aria-label="Move up">▲</button>
+    <button type="button" data-a="down" aria-label="Move down">▼</button>
+    <button type="button" data-a="del" aria-label="Delete register">✕</button>
+  </li>
+</template>
+</body>
+</html>

@@ -1,0 +1,26 @@
+/* iOS system colors (UIColor), resolved by light-dark() from prefers-color-scheme. */
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+
+    --label: light-dark(#000, #fff);
+    --label-2: light-dark(rgb(60 60 67 / 0.6), rgb(235 235 245 / 0.6));
+    --bg: light-dark(#f2f2f7, #000);
+    --bg-2: light-dark(#fff, #1c1c1e);
+    --separator: light-dark(rgb(60 60 67 / 0.29), rgb(84 84 88 / 0.6));
+    --fill: light-dark(rgb(120 120 128 / 0.2), rgb(120 120 128 / 0.36));
+    --blue: light-dark(#007aff, #0a84ff);
+    --orange: light-dark(#ff9500, #ff9f0a);
+    --red: light-dark(#ff3b30, #ff453a);
+
+    --key-num: light-dark(#fff, #333336);
+    --key-fn: light-dark(#d1d1d6, #1f1f21);
+    --material: color-mix(in srgb, var(--bg-2) 72%, transparent);
+    --scrim: color-mix(in srgb, black 40%, transparent);
+
+    --radius: 0.75rem;
+    --radius-key: 0.8rem;
+    --gap: 0.4rem;
+    --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}

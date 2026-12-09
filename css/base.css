@@ -1,0 +1,18 @@
+/* Dynamic Type: the root font is the user's Body size, so every rem/em below scales with it. */
+@layer base {
+  html {
+    font: -apple-system-body;
+    font-family: -apple-system, system-ui, sans-serif;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  body {
+    background: var(--bg);
+    color: var(--label);
+    overscroll-behavior: none;
+  }
+  small, time {
+    font: -apple-system-footnote;
+  }
+}
