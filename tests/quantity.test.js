@@ -63,15 +63,13 @@ describe('addition and subtraction need equal dimensions', () => {
   it('rejects area - volume', () => {
     assert.equal(message(sub({ value: 1, dim: 2 }, { value: 1, dim: 3 })), "Can't subtract area and volume");
   });
-  it('length + bare number hints at the unit mark', () => {
-    assert.equal(
-      message(add({ value: 144, dim: 1 }, scalar(7))),
-      "Can't add length and number — add ' or \"",
-    );
-    assert.equal(
-      message(sub(scalar(7), { value: 144, dim: 1 })),
-      "Can't subtract number and length — add ' or \"",
-    );
+  it('length + bare number reads the number as inches', () => {
+    assert.deepEqual(value(add({ value: 144, dim: 1 }, scalar(7))), { value: 151, dim: 1 });
+    assert.deepEqual(value(add(scalar(7), { value: 144, dim: 1 })), { value: 151, dim: 1 });
+  });
+  it('length - bare number and bare number - length read the number as inches', () => {
+    assert.deepEqual(value(sub({ value: 144, dim: 1 }, scalar(7))), { value: 137, dim: 1 });
+    assert.deepEqual(value(sub(scalar(7), { value: 144, dim: 1 })), { value: -137, dim: 1 });
   });
   it('area + bare number has no unit-mark hint', () => {
     assert.equal(message(add({ value: 1, dim: 2 }, scalar(1))), "Can't add area and number");

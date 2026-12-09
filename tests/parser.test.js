@@ -432,8 +432,21 @@ describe('squares, roots, reciprocals', () => {
 });
 
 describe('dimension errors surface through evaluation', () => {
-  it('length + bare number', () => {
-    assert.equal(message(evaluateText(`12' + 7`)), "Can't add length and number — add ' or \"");
+  it('length + bare number reads the number as inches', () => expectQty(`12' + 7`, 151, 1));
+  it('length - bare number reads the number as inches', () => expectQty(`12' - 7`, 137, 1));
+  it('bare number + length and bare number - length', () => {
+    expectQty(`5 3/16 + 3'`, 41.1875, 1);
+    expectQty(`7 - 12'`, -137, 1);
+  });
+  it('mixed-number sum with a feet-inch length', () => expectQty(`3' 2 1/16 + 5 3/16`, 43.25, 1));
+  it('x and ÷ keep a bare number dimensionless', () => {
+    expectQty(`12' × 3`, 432, 1);
+    expectQty(`12' ÷ 3`, 48, 1);
+  });
+  it('two bare numbers stay plain numbers', () => expectQty('5 + 7', 12, 0));
+  it('length + percentage is still a percentage', () => expectQty(`12' + 10%`, 158.4, 1));
+  it('area + bare number is still an error', () => {
+    assert.equal(message(evaluateText(`12' × 12' + 7`)), "Can't add area and number");
   });
   it('length + inches is fine', () => expectQty(`12' + 7"`, 151, 1));
   it('length + area', () => {

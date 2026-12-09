@@ -54,14 +54,17 @@ export function scalar(value) {
 }
 
 /**
- * @param {string} verb
+ * Dimension of a sum or difference. A bare number next to a length counts as inches; the stored value
+ * is already in inches^dim, so only the dimension needs reading as 1.
  * @param {Quantity} a
  * @param {Quantity} b
- * @returns {string}
+ * @returns {number | null} null when the operands cannot be combined
  */
-function mismatch(verb, a, b) {
-  const hint = (a.dim === 0 && b.dim === 1) || (a.dim === 1 && b.dim === 0) ? ' — add \' or "' : '';
-  return `Can't ${verb} ${dimName(a.dim)} and ${dimName(b.dim)}${hint}`;
+function additiveDim(a, b) {
+  if (a.dim === b.dim) return a.dim;
+  if (a.dim === 0 && b.dim === 1) return 1;
+  if (a.dim === 1 && b.dim === 0) return 1;
+  return null;
 }
 
 /**
@@ -70,8 +73,9 @@ function mismatch(verb, a, b) {
  * @returns {Result<Quantity>}
  */
 export function add(a, b) {
-  if (a.dim !== b.dim) return err(mismatch('add', a, b));
-  return qty(a.value + b.value, a.dim);
+  const dim = additiveDim(a, b);
+  if (dim === null) return err(`Can't add ${dimName(a.dim)} and ${dimName(b.dim)}`);
+  return qty(a.value + b.value, dim);
 }
 
 /**
@@ -80,8 +84,9 @@ export function add(a, b) {
  * @returns {Result<Quantity>}
  */
 export function sub(a, b) {
-  if (a.dim !== b.dim) return err(mismatch('subtract', a, b));
-  return qty(a.value - b.value, a.dim);
+  const dim = additiveDim(a, b);
+  if (dim === null) return err(`Can't subtract ${dimName(a.dim)} and ${dimName(b.dim)}`);
+  return qty(a.value - b.value, dim);
 }
 
 /**

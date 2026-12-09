@@ -444,7 +444,7 @@ describe('registers', () => {
     assert.deepEqual(sum.calc.q, { value: 216, dim: 1 });
   });
 
-  it('a length register cannot be added to a number', () => {
+  it('a length register plus a bare number reads the number as inches', () => {
     const s = send(
       fresh(),
       add('r1', '', quantity(120, 1)),
@@ -452,7 +452,8 @@ describe('registers', () => {
       { type: 'calc/input', tokens: value(textToTokens('+ 5')) },
       EQ,
     );
-    assert.match(must(s.calc.error), /length/);
+    assert.equal(s.calc.error, null);
+    assert.deepEqual(s.calc.q, { value: 125, dim: 1 });
   });
 
   it('an angle register enters as dimensionless decimal degrees', () => {

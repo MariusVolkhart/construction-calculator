@@ -34,6 +34,15 @@ describe('keypad key sequences', () => {
     assert.equal(history[0].resultText, `5' 7 1/8"`);
   });
 
+  it("3' 2 1/16 + 5 3/16 = is 43.25 in, shown as 3' 7 1/4\", and is recorded in history", () => {
+    const store = pressed('3', 'ft', '2', 'space', '1', 'frac', '1', '6', 'add', '5', 'space', '3', 'frac', '1', '6', 'eq');
+    const { calc, history, settings } = store.getState();
+    assert.equal(calc.error, null);
+    assert.deepEqual(calc.q, { value: 43.25, dim: 1 });
+    assert.equal(formatQuantity(must(calc.q), 'ftInFrac', settings.precision).text, `3' 7 1/4"`);
+    assert.equal(history.length, 1);
+  });
+
   it('without the space key the digits run together (63/8), which is why the key exists', () => {
     const store = pressed('3', 'ft', '6', '3', 'frac', '8');
     assert.equal(tokensToText(store.getState().calc.tokens), `3' 63/8`);
