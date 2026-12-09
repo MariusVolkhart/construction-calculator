@@ -235,7 +235,8 @@ export function isFractionBar(tokens, i) {
 /**
  * Whether the tokens end in an integer that a quick-fraction key should attach to as a mixed number:
  * a digit run with no `.` before it, that is not a denominator and not already the numerator of a
- * mixed number.
+ * mixed number. After `5 3` (feet then inches by space) the 3 is inches, so a fraction may follow:
+ * `5 3 1/2`.
  * @param {readonly Token[]} tokens
  * @returns {boolean}
  */
@@ -244,7 +245,11 @@ function endsInMixableInteger(tokens) {
   if (start < 0) return false;
   const before = tokens[start - 1];
   if (before && (before.t === 'dot' || before.t === 'frac')) return false;
-  if (before && before.t === 'space' && tokens[start - 2]?.t === 'digit') return false;
+  if (before && before.t === 'space' && tokens[start - 2]?.t === 'digit') {
+    const feetStart = digitRunStart(tokens, start - 1);
+    const beforeFeet = tokens[feetStart - 1];
+    return !(beforeFeet && (beforeFeet.t === 'dot' || beforeFeet.t === 'frac' || beforeFeet.t === 'space'));
+  }
   return true;
 }
 

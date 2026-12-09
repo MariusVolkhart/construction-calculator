@@ -40,14 +40,14 @@ export function formatDecimal(x, places) {
 
 /**
  * Formats that would show the same text for this dimension are folded into one, so cycling skips
- * them: for area and volume, dec ft equals ft-in-frac (ft^n) and dec in equals in-frac (in^n);
- * scalars have a single format.
+ * them: for area and volume, dec ft equals ft-in-frac (ft^n) and dec in equals in-frac (in^n). A
+ * scalar is either a fraction (ft-in-frac, in-frac) or a decimal (dec ft, dec in, metric).
  * @param {Dimension} dim
  * @param {DisplayFormat} format
  * @returns {DisplayFormat}
  */
 function canonicalFormat(dim, format) {
-  if (dim === 0) return 'ftInFrac';
+  if (dim === 0) return format === 'ftInFrac' || format === 'inFrac' ? 'ftInFrac' : 'decFt';
   if (dim === 1) return format;
   if (format === 'decFt') return 'ftInFrac';
   if (format === 'decIn') return 'inFrac';
@@ -60,7 +60,7 @@ function canonicalFormat(dim, format) {
  * @returns {DisplayFormat[]}
  */
 export function availableFormats(dim) {
-  if (dim === 0) return ['ftInFrac'];
+  if (dim === 0) return ['ftInFrac', 'decFt'];
   if (dim === 1) return ['ftInFrac', 'inFrac', 'decFt', 'decIn', 'metric'];
   return ['ftInFrac', 'inFrac', 'metric'];
 }
@@ -73,6 +73,32 @@ export function availableFormats(dim) {
  */
 export function nextFormat(dim, current) {
   const list = availableFormats(dim);
+  const i = list.indexOf(canonicalFormat(dim, current));
+  return list[(i + 1) % list.length];
+}
+
+/**
+ * The formats the a⇄b key cycles through. A length shows ft-in-fraction, inch-fraction, decimal
+ * feet; a scalar fraction or decimal; an area or volume (or any other exponent) ft or in.
+ * Tapping the result cycles all of `availableFormats` instead.
+ * @param {Dimension} dim
+ * @returns {DisplayFormat[]}
+ */
+export function keyCycle(dim) {
+  if (dim === 0) return ['ftInFrac', 'decFt'];
+  if (dim === 1) return ['ftInFrac', 'inFrac', 'decFt'];
+  return ['ftInFrac', 'inFrac'];
+}
+
+/**
+ * The next format for the a⇄b key. A format that is not in the key's cycle (after canonicalising
+ * the ones that read the same) goes to the first format in the cycle.
+ * @param {Dimension} dim
+ * @param {DisplayFormat} current
+ * @returns {DisplayFormat}
+ */
+export function nextKeyFormat(dim, current) {
+  const list = keyCycle(dim);
   const i = list.indexOf(canonicalFormat(dim, current));
   return list[(i + 1) % list.length];
 }
@@ -98,6 +124,19 @@ function formatFractional(inches, format, precision) {
 }
 
 /**
+ * A plain number shown as a fraction: whole plus fraction at the precision, with the rounding
+ * error as a fraction. There is no unit, so the text has no inch mark.
+ * @param {number} x
+ * @param {FractionPrecision} precision
+ * @returns {FormattedValue}
+ */
+function formatScalarFraction(x, precision) {
+  const r = roundInches(x, precision);
+  const e = roundingError(x, r.shown, precision);
+  return { text: formatRounded(r), error: e ? formatRoundingError(e, '') : null };
+}
+
+/**
  * Decimal text plus unit, or a message when the exponent pushes the number out of range.
  * @param {number} x
  * @param {number} places
@@ -112,13 +151,15 @@ function withUnit(x, places, unit) {
 /**
  * @param {Quantity} q
  * @param {DisplayFormat} format
- * @param {FractionPrecision} precision used by the fraction formats of a length only
+ * @param {FractionPrecision} precision used by the fraction formats of a length or a scalar
  * @returns {FormattedValue}
  */
 export function formatQuantity(q, format, precision) {
   if (!Number.isFinite(q.value)) return { text: 'Error', error: null };
-  if (q.dim === 0) return { text: formatDecimal(q.value, 6), error: null };
   const f = canonicalFormat(q.dim, format);
+  if (q.dim === 0) {
+    return f === 'ftInFrac' ? formatScalarFraction(q.value, precision) : { text: formatDecimal(q.value, 6), error: null };
+  }
   if (q.dim === 1 && (f === 'ftInFrac' || f === 'inFrac')) {
     return formatFractional(q.value, f, precision);
   }

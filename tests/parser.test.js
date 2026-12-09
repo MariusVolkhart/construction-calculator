@@ -213,7 +213,13 @@ describe('quickFractionTokens', () => {
   it('after a decimal, a denominator or a mixed number there is no extra space', () => {
     assert.equal(entry('2.5', '1/2'), '2.51/2');
     assert.equal(entry('1/2', '1/2'), '1/21/2');
-    assert.equal(entry('7 3', '1/2'), '7 31/2');
+    assert.equal(entry('7 3/8', '1/2'), '7 3/81/2');
+    assert.equal(entry('2.5 3', '1/2'), '2.5 31/2');
+  });
+  it('after feet then inches (5 3) it appends a space and the fraction: 5 3 1/2', () => {
+    assert.equal(entry('5 3', '1/2'), '5 3 1/2');
+    assert.equal(entry('7 3', '1/2'), '7 3 1/2');
+    assert.equal(entry('5 3 1', '1/2'), '5 3 11/2');
   });
   it('emits no space token when not after an integer', () => {
     assert.deepEqual(value(quickFractionTokens([], '1/2')).map((t) => t.t), ['digit', 'frac', 'digit']);
@@ -495,13 +501,13 @@ describe('malformed input never throws and never yields NaN', () => {
     ['1.2.3', /Unexpected '\.'/],
     ["12''", /Unexpected '/],
     ["12' 7'", /Unexpected '/],
-    ['7 3', /fraction/i],
-    ['12 7', /fraction/i],
     ['3 3/8 5', /Unexpected/],
-    ['3 4', /fraction/i],
+    ['5.5 3', /Unexpected/],
+    ["5 3'", /Unexpected/],
+    ['5" 3', /Unexpected/],
+    ['5 3 6', /Unexpected/],
     ['"', /Unexpected/],
     ['√', /needs/i],
-    ['2 3"', /fraction/i],
     ['3°', /angle/i],
   ];
   for (const [text, pattern] of cases) {
@@ -528,6 +534,40 @@ describe('malformed input never throws and never yields NaN', () => {
         assert.ok(r.error.length > 0, s);
       }
     }
+  });
+});
+
+describe('a space between two bare numbers is feet then inches', () => {
+  it('5 3 is 5 ft 3 in', () => {
+    expectQty('5 3', 63, 1);
+    expectQty('7 3', 87, 1);
+    expectQty('12 7', 151, 1);
+    expectQty('3 4', 40, 1);
+  });
+  it('5 3 + 4 6 is the same math as 5\' 3" + 4\' 6"', () => {
+    expectQty('5 3 + 4 6', 117, 1);
+    assert.deepEqual(ev('5 3 + 4 6'), ev(`5' 3" + 4' 6"`));
+  });
+  it('inches may carry a decimal, an inch mark, or a fraction', () => {
+    expectQty('5 3.5', 63.5, 1);
+    expectQty('5 3"', 63, 1);
+    expectQty('5 3 1/2', 63.5, 1);
+    expectQty('5 3 1/2"', 63.5, 1);
+    expectQty('2 3"', 27, 1);
+  });
+  it('a space followed by a fraction is still a mixed number', () => {
+    expectQty('5 3/16', 5.1875, 0);
+    expectQty('6" 3/8"', 6.375, 1);
+    expectQty('7 3/8"', 7.375, 1);
+  });
+  it('a quick-fraction after 5 3 builds 5 3 1/2', () => {
+    const t = toks('5 3');
+    const all = [...t, ...value(quickFractionTokens(t, '1/2'))];
+    closeRel(value(evaluateTokens(all)).value, 63.5, 1e-12);
+  });
+  it('inside parentheses and with operators', () => {
+    expectQty('(5 3) × 2', 126, 1);
+    expectQty('(5 3) ÷ 3', 21, 1);
   });
 });
 

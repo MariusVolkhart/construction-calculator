@@ -1,6 +1,13 @@
 // @ts-check
 // Tokens -> expression tree. Measures (feet-inch-fraction,
 // inches, yards, metric, scalars) are resolved to Quantities in inches^dim while parsing.
+//
+// Space grammar (the lexer keeps a space only between an integer and a following digit):
+//   int SPACE int/int     mixed number: 5 3/16 is 5.1875, or 5 3/16" in inches
+//   int SPACE rest        the space is an implied foot mark: 5 3 is 5' 3" (63 in). `rest` is what
+//                         can follow a foot mark: 3, 3.5, 3", 3 1/2 or 3/8. So 5 3 1/2 is 5' 3 1/2".
+//   5.5 3, 5 3', 5" 3, 5 3 6 stay errors: feet must be an integer, and nothing can follow the inches.
+// Mixed numbers win over the implied foot mark, so 10 6/2 is 13 and not a length.
 
 import { ok, err } from './types.js';
 import { isFractionBar } from './tokens.js';
@@ -193,6 +200,42 @@ export function parse(tokens) {
    */
   const nodeOf = (r) => (r.ok ? ok({ k: 'q', q: r.value }) : r);
 
+  /**
+   * The inches that follow a whole number of feet, written with a foot mark (`5' 3"`) or with only
+   * a space (`5 3`). The cursor is just past the mark or the space.
+   * @param {number} feet
+   * @returns {Result<Node>}
+   */
+  const feetTail = (feet) => {
+    let inches = feet * 12;
+    const t = peek();
+    if (t && t.k === 'num') {
+      if (intThenBar(0)) {
+        const f = readFraction();
+        if (!f.ok) return f;
+        inches += f.value;
+        takeInchMark();
+      } else if (t.isInt && lx[i + 1]?.k === 'space' && intThenBar(2)) {
+        const whole = Number(t.text);
+        i += 2;
+        const f = readFraction();
+        if (!f.ok) return f;
+        inches += whole + f.value;
+        takeInchMark();
+      } else {
+        i++;
+        inches += Number(t.text);
+        if (takeInchMark() && intThenBar(0)) {
+          const f = readFraction();
+          if (!f.ok) return f;
+          inches += f.value;
+          takeInchMark();
+        }
+      }
+    }
+    return lengthNode(inches);
+  };
+
   /** @returns {Result<Node>} */
   const parseMeasure = () => {
     const first = /** @type {{ text: string, isInt: boolean }} */ (lx[i++]);
@@ -208,7 +251,7 @@ export function parse(tokens) {
 
     if (next && next.k === 'space') {
       i++;
-      if (!intThenBar(0)) return err(`Expected a fraction after '${first.text} '`);
+      if (!intThenBar(0)) return feetTail(n1);
       const f = readFraction();
       if (!f.ok) return f;
       return takeInchMark() ? lengthNode(n1 + f.value) : nodeOf(qty(n1 + f.value, 0));
@@ -217,35 +260,8 @@ export function parse(tokens) {
     if (next && next.k === 'unit') {
       i++;
       switch (next.u) {
-        case 'ft': {
-          let inches = n1 * 12;
-          const t = peek();
-          if (t && t.k === 'num') {
-            if (intThenBar(0)) {
-              const f = readFraction();
-              if (!f.ok) return f;
-              inches += f.value;
-              takeInchMark();
-            } else if (t.isInt && lx[i + 1]?.k === 'space' && intThenBar(2)) {
-              const whole = Number(t.text);
-              i += 2;
-              const f = readFraction();
-              if (!f.ok) return f;
-              inches += whole + f.value;
-              takeInchMark();
-            } else {
-              i++;
-              inches += Number(t.text);
-              if (takeInchMark() && intThenBar(0)) {
-                const f = readFraction();
-                if (!f.ok) return f;
-                inches += f.value;
-                takeInchMark();
-              }
-            }
-          }
-          return lengthNode(inches);
-        }
+        case 'ft':
+          return feetTail(n1);
         case 'in': {
           let inches = n1;
           if (intThenBar(0)) {

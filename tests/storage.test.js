@@ -99,6 +99,36 @@ describe('loadState', () => {
   });
 });
 
+describe('settings schema v2 (convertCategory)', () => {
+  const v1 = { precision: 32, defaultFormat: 'decIn', quickFractions: ['1/2'], angleFormat: 'pitch' };
+
+  it('migrates v1 settings by adding the default category and keeping every other field', () => {
+    const loaded = loadState(fakeStorage({ 'cc.settings': slice(v1, 1) }));
+    assert.deepEqual(loaded.settings, { ...v1, convertCategory: 'length' });
+  });
+
+  it('keeps a stored v2 category', () => {
+    const loaded = loadState(fakeStorage({ 'cc.settings': slice({ ...v1, convertCategory: 'torque' }, 2) }));
+    assert.equal(loaded.settings.convertCategory, 'torque');
+  });
+
+  it('falls back to the default for an unknown or non-string category', () => {
+    for (const bad of ['furlongs', 5, null]) {
+      const loaded = loadState(fakeStorage({ 'cc.settings': slice({ ...v1, convertCategory: bad }, 2) }));
+      assert.equal(loaded.settings.convertCategory, DEFAULT_SETTINGS.convertCategory);
+    }
+  });
+
+  it('a chosen category is written at v2 and read back', () => {
+    const s = fakeStorage();
+    const state0 = initialState(loadState(s));
+    const persist = createPersister(s, state0);
+    persist(reduce(state0, { type: 'settings/setConvertCategory', category: 'torque' }));
+    assert.equal(JSON.parse(s.data.get('cc.settings') ?? '').v, 2);
+    assert.equal(loadState(s).settings.convertCategory, 'torque');
+  });
+});
+
 describe('readSlice migration', () => {
   /** @param {unknown} d @returns {number[]} */
   const clean = (d) => (Array.isArray(d) ? d.filter((n) => typeof n === 'number') : []);
@@ -143,7 +173,7 @@ describe('createPersister', () => {
     const state1 = reduce(state0, { type: 'settings/update', patch: { precision: 32 } });
     persist(state1);
     assert.deepEqual(s.writes, ['cc.settings']);
-    assert.deepEqual(JSON.parse(s.data.get('cc.settings') ?? ''), { v: 1, data: state1.settings });
+    assert.deepEqual(JSON.parse(s.data.get('cc.settings') ?? ''), { v: 2, data: state1.settings });
 
     persist(state1);
     assert.deepEqual(s.writes, ['cc.settings']);
@@ -218,7 +248,7 @@ describe('getStorage', () => {
 describe('export and import', () => {
   /** @type {import('../js/state/actions.js').Data} */
   const data = {
-    settings: { precision: 32, defaultFormat: 'decIn', quickFractions: ['1/2', '3/8'], angleFormat: 'dms' },
+    settings: { precision: 32, defaultFormat: 'decIn', quickFractions: ['1/2', '3/8'], angleFormat: 'dms', convertCategory: 'torque' },
     history: [
       {
         id: 'h1',
@@ -240,7 +270,7 @@ describe('export and import', () => {
 
   it('writes settings, history, registers and the schema version of each', () => {
     const file = JSON.parse(serializeExport(data));
-    assert.deepEqual(file.schema, { settings: 1, history: 1, registers: 1 });
+    assert.deepEqual(file.schema, { settings: 2, history: 1, registers: 1 });
     assert.deepEqual(file.settings, data.settings);
     assert.deepEqual(file.history, data.history);
     assert.deepEqual(file.registers, data.registers);
@@ -248,6 +278,19 @@ describe('export and import', () => {
 
   it('round-trips unchanged', () => {
     assert.deepEqual(value(parseImport(serializeExport(data))), data);
+  });
+
+  it('keeps the converter category through export and import', () => {
+    assert.equal(value(parseImport(serializeExport(data))).settings.convertCategory, 'torque');
+  });
+
+  it('imports a settings v1 export, adding the default converter category', () => {
+    const file = JSON.parse(serializeExport(data));
+    file.schema.settings = 1;
+    delete file.settings.convertCategory;
+    const got = value(parseImport(json(file)));
+    assert.equal(got.settings.convertCategory, 'length');
+    assert.equal(got.settings.precision, 32);
   });
 
   it('rejects text that is not JSON', () => {

@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatQuantity, availableFormats, nextFormat } from '../js/core/format.js';
+import { formatQuantity, availableFormats, nextFormat, keyCycle, nextKeyFormat } from '../js/core/format.js';
 import { PRECISIONS } from '../js/core/fraction.js';
 import { evaluateText } from '../js/core/evaluate.js';
 import { value } from './helpers.js';
@@ -131,8 +131,30 @@ describe('area and volume, dims 2 and 3', () => {
 });
 
 describe('scalars', () => {
-  it('look the same in every format', () => {
-    for (const f of /** @type {DisplayFormat[]} */ (['ftInFrac', 'inFrac', 'decFt', 'decIn', 'metric'])) {
+  it('show as fractions under the fraction formats, whole plus fraction, with no inch mark', () => {
+    for (const f of /** @type {DisplayFormat[]} */ (['ftInFrac', 'inFrac'])) {
+      assert.deepEqual(fmt(0.25, 0, f), { text: '1/4', error: null });
+      assert.deepEqual(fmt(2.5, 0, f), { text: '2 1/2', error: null });
+      assert.deepEqual(fmt(12, 0, f), { text: '12', error: null });
+      assert.deepEqual(fmt(0, 0, f), { text: '0', error: null });
+      assert.deepEqual(fmt(-4, 0, f), { text: MINUS + '4', error: null });
+      assert.deepEqual(fmt(-2.5, 0, f), { text: MINUS + '2 1/2', error: null });
+    }
+  });
+  it('10 / 3 at 1/16 is 3 5/16 with error +1/64 and no inch mark', () => {
+    assert.deepEqual(fmt(10 / 3, 0, 'ftInFrac'), { text: '3 5/16', error: '+1/64' });
+    assert.deepEqual(fmt(10 / 3, 0, 'inFrac'), { text: '3 5/16', error: '+1/64' });
+  });
+  it('the error is always a fraction: a tiny value is 0 with a less-than error', () => {
+    assert.deepEqual(fmt(0.001, 0, 'ftInFrac'), { text: '0', error: '+<1/64' });
+    assert.deepEqual(fmt(-1 / 3, 0, 'ftInFrac', 8), { text: MINUS + '3/8', error: '+1/32' });
+  });
+  it('follow the precision and round ties toward zero', () => {
+    assert.deepEqual(fmt(0.3, 0, 'ftInFrac', 4), { text: '1/4', error: '+1/16' });
+    assert.deepEqual(fmt(0.625, 0, 'ftInFrac', 4), { text: '1/2', error: '+1/8' });
+  });
+  it('stay decimal under dec ft, dec in and metric', () => {
+    for (const f of /** @type {DisplayFormat[]} */ (['decFt', 'decIn', 'metric'])) {
       assert.deepEqual(fmt(2.5, 0, f), { text: '2.5', error: null });
       assert.deepEqual(fmt(1 / 3, 0, f), { text: '0.333333', error: null });
       assert.deepEqual(fmt(-4, 0, f), { text: MINUS + '4', error: null });
@@ -173,9 +195,19 @@ describe('cycling formats', () => {
     assert.equal(nextFormat(2, 'decFt'), 'inFrac');
     assert.equal(nextFormat(2, 'decIn'), 'metric');
   });
-  it('scalars have one format', () => {
-    assert.deepEqual(availableFormats(0), ['ftInFrac']);
+  it('scalars toggle between fraction and decimal', () => {
+    assert.deepEqual(availableFormats(0), ['ftInFrac', 'decFt']);
+    assert.equal(nextFormat(0, 'ftInFrac'), 'decFt');
+    assert.equal(nextFormat(0, 'decFt'), 'ftInFrac');
+  });
+  it('a scalar in inFrac, decIn or metric joins the toggle at its equivalent', () => {
+    assert.equal(nextFormat(0, 'inFrac'), 'decFt');
+    assert.equal(nextFormat(0, 'decIn'), 'ftInFrac');
     assert.equal(nextFormat(0, 'metric'), 'ftInFrac');
+  });
+  it('the two scalar formats read differently', () => {
+    const texts = availableFormats(0).map((f) => formatQuantity({ value: 0.25, dim: 0 }, f, 16).text);
+    assert.deepEqual(texts, ['1/4', '0.25']);
   });
   it('each cycled text is distinct for areas', () => {
     const q = { value: 1000, dim: 2 };
@@ -187,5 +219,41 @@ describe('cycling formats', () => {
     const texts = availableFormats(q.dim).map((f) => formatQuantity(q, f, 16).text);
     assert.deepEqual(texts, [`12' 6"`, '150"', '12.5 ft', '150 in', '3810 mm']);
     assert.deepEqual(q, { value: 150, dim: 1 });
+  });
+});
+
+describe('the a⇄b key cycle', () => {
+  it('a length goes ft-in-fraction, inch-fraction, decimal feet, back', () => {
+    assert.deepEqual(keyCycle(1), ['ftInFrac', 'inFrac', 'decFt']);
+    assert.equal(nextKeyFormat(1, 'ftInFrac'), 'inFrac');
+    assert.equal(nextKeyFormat(1, 'inFrac'), 'decFt');
+    assert.equal(nextKeyFormat(1, 'decFt'), 'ftInFrac');
+  });
+  it('a length in a format outside the cycle goes to the first', () => {
+    assert.equal(nextKeyFormat(1, 'decIn'), 'ftInFrac');
+    assert.equal(nextKeyFormat(1, 'metric'), 'ftInFrac');
+  });
+  it('a scalar toggles fraction and decimal', () => {
+    assert.deepEqual(keyCycle(0), ['ftInFrac', 'decFt']);
+    assert.equal(nextKeyFormat(0, 'ftInFrac'), 'decFt');
+    assert.equal(nextKeyFormat(0, 'decFt'), 'ftInFrac');
+    assert.equal(nextKeyFormat(0, 'metric'), 'ftInFrac');
+  });
+  it('an area or volume goes ft to in and back (ft² to in², ft³ to in³)', () => {
+    for (const dim of [2, 3]) {
+      assert.deepEqual(keyCycle(dim), ['ftInFrac', 'inFrac']);
+      assert.equal(nextKeyFormat(dim, 'ftInFrac'), 'inFrac');
+      assert.equal(nextKeyFormat(dim, 'inFrac'), 'ftInFrac');
+      assert.equal(nextKeyFormat(dim, 'metric'), 'ftInFrac');
+    }
+  });
+  it('an area whose default is dec ft or dec in joins at the equivalent, so the press always changes the text', () => {
+    assert.equal(nextKeyFormat(2, 'decFt'), 'inFrac');
+    assert.equal(nextKeyFormat(2, 'decIn'), 'ftInFrac');
+  });
+  it('every format in a key cycle is one of the dimension’s available formats', () => {
+    for (const dim of [-1, 0, 1, 2, 3, 4]) {
+      for (const f of keyCycle(dim)) assert.ok(availableFormats(dim).includes(f), `${dim} ${f}`);
+    }
   });
 });

@@ -1,6 +1,7 @@
 // @ts-check
 // Keypad: pointerdown on a key dispatches immediately (no click delay). `click` with detail 0 covers
-// activation by keyboard or VoiceOver, which sends no pointer event.
+// activation by keyboard or VoiceOver, which sends no pointer event. The result (format cycle) is the
+// exception: it acts on click, so a drag that starts on it scrolls the tape instead of cycling.
 
 import { quickFractionTokens } from '../core/tokens.js';
 import { query, hit, newId } from './dom.js';
@@ -49,6 +50,10 @@ export function pressKey(store, k) {
     dispatch({ type: 'calc/clear' });
   } else if (k === 'fmt') {
     dispatch({ type: 'calc/cycleFormat' });
+  } else if (k === 'swap') {
+    dispatch({ type: 'calc/cycleFormat', key: true });
+  } else if (k === 'sto') {
+    dispatch({ type: 'calc/store', id: newId() });
   } else if (k === 'eq') {
     dispatch({ type: 'calc/evaluate', id: newId(), timestamp: Date.now() });
   } else if (INPUT[k]) {
@@ -70,11 +75,13 @@ export function mountKeypad(store, root) {
   };
   root.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0) return;
-    if (hit(e, '[data-k]')) e.preventDefault();
+    const key = hit(e, '[data-k]');
+    if (!key || key.dataset.k === 'fmt') return;
+    e.preventDefault();
     press(e);
   });
   root.addEventListener('click', (e) => {
-    if (e.detail === 0) press(e);
+    if (e.detail === 0 || hit(e, '[data-k]')?.dataset.k === 'fmt') press(e);
   });
 
   /** @param {readonly string[]} fractions */

@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { reduce, initialState, DEFAULT_SETTINGS } from '../js/state/reducer.js';
+import { reduce, initialState, valueText, DEFAULT_SETTINGS, lastCalculation, lastRegister } from '../js/state/reducer.js';
 import { textToTokens, tokensToText, quickFractionTokens } from '../js/core/tokens.js';
 import { must, value } from './helpers.js';
 
@@ -507,6 +507,7 @@ describe('settings', () => {
       defaultFormat: 'ftInFrac',
       quickFractions: ['1/2', '1/4', '1/8', '1/16'],
       angleFormat: 'deg',
+      convertCategory: 'length',
     });
     assert.deepEqual(fresh().settings, DEFAULT_SETTINGS);
   });
@@ -524,7 +525,17 @@ describe('settings', () => {
       defaultFormat: 'decIn',
       quickFractions: ['1/2', '3/4'],
       angleFormat: 'pitch',
+      convertCategory: 'length',
     });
+  });
+
+  it('the converter category is set by its own action, ignores unknown names, and keeps the rest', () => {
+    const s = reduce(fresh(), { type: 'settings/setConvertCategory', category: 'torque' });
+    assert.equal(s.settings.convertCategory, 'torque');
+    assert.equal(s.settings.precision, 16);
+    assert.equal(reduce(s, { type: 'settings/setConvertCategory', category: 'torque' }), s);
+    assert.equal(reduce(s, { type: 'settings/setConvertCategory', category: /** @type {any} */ ('bogus') }), s);
+    assert.equal(reduce(s, { type: 'settings/update', patch: { precision: 8 } }).settings.convertCategory, 'torque');
   });
 
   it('precision and default format apply to the next result', () => {
@@ -563,5 +574,171 @@ describe('import', () => {
       ['r9'],
     );
     assert.deepEqual(s.calc.tokens, []);
+  });
+});
+
+describe('a⇄b format cycle', () => {
+  const KEY = /** @type {const} */ ({ type: 'calc/cycleFormat', key: true });
+
+  /** @param {State} s @param {number} n */
+  const presses = (s, n) => {
+    const seen = [];
+    let cur = s;
+    for (let i = 0; i < n; i++) {
+      cur = reduce(cur, KEY);
+      seen.push(cur.calc.format);
+    }
+    return seen;
+  };
+
+  it("a length goes ft-in-fraction, inch-fraction, decimal feet and back; tapping the result still visits all five", () => {
+    const done = send(type(fresh(), `12' 7 3/8"`), EQ);
+    assert.deepEqual(presses(done, 4), ['inFrac', 'decFt', 'ftInFrac', 'inFrac']);
+    const tapped = [];
+    let s = done;
+    for (let i = 0; i < 5; i++) {
+      s = reduce(s, { type: 'calc/cycleFormat' });
+      tapped.push(s.calc.format);
+    }
+    assert.deepEqual(tapped, ['inFrac', 'decFt', 'decIn', 'metric', 'ftInFrac']);
+  });
+
+  it('from decIn or metric the key goes to ft-in-fraction', () => {
+    const s = send(type(fresh(), `5'`), { type: 'calc/cycleFormat' }, { type: 'calc/cycleFormat' }, { type: 'calc/cycleFormat' });
+    assert.equal(s.calc.format, 'decIn');
+    assert.equal(reduce(s, KEY).calc.format, 'ftInFrac');
+  });
+
+  it('a scalar toggles fraction and decimal, and the shown text follows', () => {
+    const done = send(type(fresh(), '0.25'), EQ);
+    assert.equal(done.history[0].resultText, '1/4');
+    assert.deepEqual(presses(done, 3), ['decFt', 'ftInFrac', 'decFt']);
+    const s = send(done, KEY);
+    assert.equal(valueText({ kind: 'quantity', q: must(s.calc.q), format: must(s.calc.format) }, s.settings), '0.25');
+  });
+
+  it('an area goes ft² to in² and back', () => {
+    const done = send(type(fresh(), `10' × 8'`), EQ);
+    assert.deepEqual(presses(done, 3), ['inFrac', 'ftInFrac', 'inFrac']);
+  });
+
+  it('re-formats only, works before =, and does nothing without a result', () => {
+    const live = type(fresh(), `5'`);
+    const cycled = reduce(live, KEY);
+    assert.equal(cycled.calc.q, live.calc.q);
+    assert.equal(cycled.calc.tokens, live.calc.tokens);
+    assert.equal(cycled.calc.format, 'inFrac');
+    assert.equal(cycled.calc.undo, live.calc.undo);
+    const empty = fresh();
+    assert.equal(reduce(empty, KEY), empty);
+  });
+});
+
+describe('the last-calculation line', () => {
+  it('is nothing before any calculation', () => {
+    assert.equal(lastCalculation(fresh()), null);
+  });
+
+  it('is nothing right after =, so the same calculation never shows twice', () => {
+    const done = send(type(fresh(), '1 + 1'), EQ);
+    assert.equal(lastCalculation(done), null);
+  });
+
+  it('is the newest history entry while the next entry is uncommitted', () => {
+    let s = send(type(fresh(), '1 + 1'), EQ);
+    s = type(s, '7');
+    assert.equal(lastCalculation(s)?.id, 'h1');
+    s = send(s, { type: 'calc/evaluate', id: 'h2', timestamp: 2 });
+    assert.equal(lastCalculation(s), null);
+    s = send(s, { type: 'calc/clear' });
+    assert.equal(lastCalculation(s)?.id, 'h2');
+    assert.equal(lastCalculation(s)?.expression, '7');
+  });
+
+  it('after an operator continues from the result it is hidden again only at the next =', () => {
+    const done = send(type(fresh(), '1 + 1'), EQ);
+    const cont = type(done, ' + 1');
+    assert.equal(cont.calc.committed, false);
+    assert.equal(lastCalculation(cont)?.id, 'h1');
+  });
+});
+
+describe('STO, RCL and clearing registers', () => {
+  const STO = /** @type {const} */ ({ type: 'calc/store', id: 'r1' });
+  const RCL = /** @type {const} */ ({ type: 'calc/recallLast' });
+
+  it("stores the committed result as a new register in the format shown", () => {
+    const done = send(type(fresh(), `3' + 6"`), { type: 'calc/cycleFormat' }, EQ);
+    const s = reduce(done, STO);
+    assert.deepEqual(s.registers, [{ id: 'r1', label: '', value: { kind: 'quantity', q: { value: 42, dim: 1 }, format: 'inFrac' } }]);
+    assert.equal(s.calc, done.calc);
+  });
+
+  it('stores the evaluated current expression when no result is committed yet', () => {
+    const s = reduce(type(fresh(), `3' + 6"`), STO);
+    assert.deepEqual(must(s.registers[0]).value, { kind: 'quantity', q: { value: 42, dim: 1 }, format: 'ftInFrac' });
+    assert.equal(s.calc.error, null);
+    assert.equal(s.history.length, 0);
+  });
+
+  it('appends: each STO adds one register at the end', () => {
+    let s = reduce(type(fresh(), '1 + 1'), STO);
+    s = reduce(type(reduce(s, { type: 'calc/clear' }), '5'), { type: 'calc/store', id: 'r2' });
+    assert.deepEqual(
+      s.registers.map((r) => r.id),
+      ['r1', 'r2'],
+    );
+  });
+
+  it('with no value it sets calc.error and stores nothing', () => {
+    const empty = reduce(fresh(), STO);
+    assert.equal(empty.registers.length, 0);
+    assert.equal(empty.calc.error, 'Nothing to store');
+    const incomplete = reduce(type(fresh(), '5 +'), STO);
+    assert.equal(incomplete.registers.length, 0);
+    assert.notEqual(incomplete.calc.error, null);
+    assert.equal(tokensToText(incomplete.calc.tokens), '5 +');
+  });
+
+  it('the STO error clears on the next key', () => {
+    const s = type(reduce(fresh(), STO), '4');
+    assert.equal(s.calc.error, null);
+  });
+
+  it('RCL inserts the last register in the list as a value', () => {
+    let s = send(fresh(), { type: 'registers/add', id: 'a', label: '', value: quantity(36, 1) }, { type: 'registers/add', id: 'b', label: 'wall', value: quantity(60, 1) });
+    assert.equal(lastRegister(s)?.id, 'b');
+    s = reduce(s, RCL);
+    assert.deepEqual(s.calc.q, { value: 60, dim: 1 });
+    assert.equal(tokensToText(s.calc.tokens), 'wall');
+  });
+
+  it('RCL follows list order after a reorder', () => {
+    let s = send(fresh(), { type: 'registers/add', id: 'a', label: '', value: quantity(36, 1) }, { type: 'registers/add', id: 'b', label: '', value: quantity(60, 1) });
+    s = reduce(s, { type: 'registers/move', id: 'b', delta: -1 });
+    assert.equal(lastRegister(s)?.id, 'a');
+    assert.deepEqual(reduce(s, RCL).calc.q, { value: 36, dim: 1 });
+  });
+
+  it('RCL continues an expression in progress and is undone in one step', () => {
+    const s = send(type(fresh(), '1 + '), { type: 'registers/add', id: 'a', label: '', value: quantity(36, 1) });
+    const r = reduce(s, RCL);
+    assert.equal(r.calc.tokens.length, s.calc.tokens.length + 1);
+    assert.equal(tokensToText(reduce(r, { type: 'calc/backspace' }).calc.tokens), tokensToText(s.calc.tokens));
+  });
+
+  it('RCL with no registers changes nothing', () => {
+    const s = fresh();
+    assert.equal(lastRegister(s), undefined);
+    assert.equal(reduce(s, RCL), s);
+  });
+
+  it('clear-all removes every register, keeps history and the calculator, and is a no-op when empty', () => {
+    let s = send(type(fresh(), '2 + 2'), EQ, { type: 'registers/add', id: 'a', label: '', value: quantity(36, 1) }, { type: 'registers/add', id: 'b', label: '', value: quantity(60, 1) });
+    const cleared = reduce(s, { type: 'registers/clear' });
+    assert.deepEqual(cleared.registers, []);
+    assert.equal(cleared.history, s.history);
+    assert.equal(cleared.calc, s.calc);
+    assert.equal(reduce(cleared, { type: 'registers/clear' }), cleared);
   });
 });

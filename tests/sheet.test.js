@@ -8,13 +8,6 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const html = readFileSync(join(root, 'index.html'), 'utf8');
 
-const SHEETS = [
-  { id: 'sheet', content: null },
-  { id: 'convert-dialog', content: 'pane convert' },
-  { id: 'triangle-dialog', content: 'pane triangle' },
-  { id: 'settings-dialog', content: 'pane settings' },
-];
-
 /**
  * @param {string} id
  * @returns {string} the markup between the opening and closing tag of the dialog
@@ -42,30 +35,30 @@ function wrapperContents(inner) {
   return depth === 0 ? body : undefined;
 }
 
-describe('index.html sheets', () => {
-  it('has the four sheets and no others', () => {
+describe('index.html dialogs', () => {
+  it('has one sheet, the registers list, now that Convert, Triangle and Settings are views', () => {
     const ids = [...html.matchAll(/<dialog id="([^"]+)" class="sheet"/g)].map((m) => m[1]);
-    assert.deepEqual(ids, SHEETS.map((s) => s.id));
+    assert.deepEqual(ids, ['sheet']);
   });
 
-  for (const { id, content } of SHEETS) {
-    describe(`#${id}`, () => {
-      it('is exactly one surface wrapper', () => {
-        assert.notEqual(wrapperContents(dialogInner(id)), undefined);
-      });
+  it('has the three alert dialogs: import, clear history and clear registers', () => {
+    const ids = [...html.matchAll(/<dialog id="([^"]+)" class="alert"/g)].map((m) => m[1]);
+    assert.deepEqual(ids, ['import-dialog', 'clear-dialog', 'clear-registers-dialog']);
+  });
 
-      it('has the grabber inside the wrapper, before the content', () => {
-        const body = wrapperContents(dialogInner(id)) ?? '';
-        assert.equal([...body.matchAll(/class="grabber"/g)].length, 1);
-        assert.match(body.trim(), /^<form method="dialog"><button class="grabber" aria-label="[^"]+"><\/button><\/form>/);
-      });
+  it('has no other dialog', () => {
+    assert.equal([...html.matchAll(/<dialog\b/g)].length, 4);
+  });
 
-      if (content) {
-        it('has the content inside the wrapper', () => {
-          const body = wrapperContents(dialogInner(id)) ?? '';
-          assert.ok(body.includes(`<div class="${content}">`));
-        });
-      }
+  describe('#sheet', () => {
+    it('is exactly one surface wrapper', () => {
+      assert.notEqual(wrapperContents(dialogInner('sheet')), undefined);
     });
-  }
+
+    it('has the grabber inside the wrapper, before the content', () => {
+      const body = wrapperContents(dialogInner('sheet')) ?? '';
+      assert.equal([...body.matchAll(/class="grabber"/g)].length, 1);
+      assert.match(body.trim(), /^<form method="dialog"><button class="grabber" aria-label="[^"]+"><\/button><\/form>/);
+    });
+  });
 });

@@ -3,20 +3,20 @@
 // popover menu (copy, save to register, delete); swiping a row (CSS scroll-snap) reveals Delete.
 
 import { query, hit, cloneTemplate, newId } from './dom.js';
+import { watchLongPress } from './longpress.js';
 
 /** @typedef {import('../state/actions.js').AppStore} AppStore */
 /** @typedef {import('../state/actions.js').HistoryEntry} HistoryEntry */
 
-const LONG_PRESS_MS = 500;
-
 /**
  * @param {AppStore} store
- * @param {HTMLElement} panel
+ * @param {HTMLElement} section the history section, wherever it currently sits (tape or sidebar)
+ * @param {() => void} onInsert runs after a tap inserted an entry's result, so a narrow layout can collapse the tape
  */
-export function mountHistory(store, panel) {
+export function mountHistory(store, section, onInsert) {
   const { dispatch, getState } = store;
-  const list = query('#history-list', HTMLUListElement, panel);
-  const menu = query('#entry-menu', HTMLElement, panel);
+  const list = query('#history-list', HTMLUListElement, section);
+  const menu = query('#entry-menu', HTMLElement);
   const clearDialog = query('#clear-dialog', HTMLDialogElement);
   const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 
@@ -43,20 +43,7 @@ export function mountHistory(store, panel) {
     menu.showPopover();
   };
 
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let pressTimer;
-  let longPressed = false;
-  const cancelPress = () => clearTimeout(pressTimer);
-  list.addEventListener('pointerdown', (e) => {
-    const li = hit(e, 'li');
-    longPressed = false;
-    if (!li || !hit(e, '.entry')) return;
-    pressTimer = setTimeout(() => {
-      longPressed = true;
-    }, LONG_PRESS_MS);
-  });
-  list.addEventListener('pointerup', cancelPress);
-  list.addEventListener('pointercancel', cancelPress);
+  const press = watchLongPress(list, '.entry');
   list.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     openMenu(hit(e, 'li')?.dataset.id);
@@ -65,15 +52,14 @@ export function mountHistory(store, panel) {
     const btn = hit(e, '[data-a]');
     const id = hit(e, 'li')?.dataset.id;
     if (!btn || !id) return;
-    // The menu opens on the click that ends a long press: a popover opened before the pointer is
-    // released would be light-dismissed by that same pointerup.
-    if (longPressed) {
-      longPressed = false;
+    if (press.consumeClick()) {
       openMenu(id);
       return;
     }
-    if (btn.dataset.a === 'insert') dispatch({ type: 'calc/insertHistory', id });
-    else if (btn.dataset.a === 'more') openMenu(id);
+    if (btn.dataset.a === 'insert') {
+      dispatch({ type: 'calc/insertHistory', id });
+      onInsert();
+    } else if (btn.dataset.a === 'more') openMenu(id);
     else if (btn.dataset.a === 'del') dispatch({ type: 'history/delete', id });
   });
 
@@ -90,7 +76,7 @@ export function mountHistory(store, panel) {
     } else if (action === 'del') dispatch({ type: 'history/delete', id });
   });
 
-  query('[data-a="clear"]', HTMLElement, panel).addEventListener('click', () => {
+  query('[data-a="clear"]', HTMLElement, section).addEventListener('click', () => {
     clearDialog.returnValue = '';
     clearDialog.showModal();
   });

@@ -43,18 +43,18 @@ async function deliver(file) {
 
 /**
  * @param {AppStore} store
- * @param {HTMLDialogElement} dialog
+ * @param {HTMLElement} root the Settings view
  */
-export function mountSettings(store, dialog) {
+export function mountSettings(store, root) {
   const { dispatch, getState } = store;
-  const precision = query('#st-precision', HTMLSelectElement, dialog);
-  const format = query('#st-format', HTMLSelectElement, dialog);
-  const angle = query('#st-angle', HTMLSelectElement, dialog);
-  const fractions = query('#st-fractions', HTMLUListElement, dialog);
-  const fractionInput = query('#st-newfrac', HTMLInputElement, dialog);
-  const fractionMsg = query('#st-fracmsg', HTMLElement, dialog);
-  const fileInput = query('#st-file', HTMLInputElement, dialog);
-  const dataMsg = query('#st-msg', HTMLElement, dialog);
+  const precision = query('#st-precision', HTMLSelectElement, root);
+  const format = query('#st-format', HTMLSelectElement, root);
+  const angle = query('#st-angle', HTMLSelectElement, root);
+  const fractions = query('#st-fractions', HTMLUListElement, root);
+  const fractionInput = query('#st-newfrac', HTMLInputElement, root);
+  const fractionMsg = query('#st-fracmsg', HTMLElement, root);
+  const fileInput = query('#st-file', HTMLInputElement, root);
+  const dataMsg = query('#st-msg', HTMLElement, root);
   const confirm = query('#import-dialog', HTMLDialogElement);
   const confirmText = query('#import-summary', HTMLElement, confirm);
 
@@ -100,7 +100,7 @@ export function mountSettings(store, dialog) {
   /** @param {readonly string[]} quickFractions */
   const setFractions = (quickFractions) => dispatch({ type: 'settings/update', patch: { quickFractions } });
 
-  query('#st-addfrac', HTMLButtonElement, dialog).addEventListener('click', () => {
+  query('#st-addfrac', HTMLButtonElement, root).addEventListener('click', () => {
     const current = getState().settings.quickFractions;
     const r = current.length >= MAX_QUICK ? err(`The keypad has room for ${MAX_QUICK} quick fractions`) : parseQuickFraction(fractionInput.value, current);
     fractionMsg.textContent = r.ok ? '' : r.error;
@@ -115,7 +115,7 @@ export function mountSettings(store, dialog) {
     setFractions(getState().settings.quickFractions.filter((f) => f !== remove));
   });
 
-  query('#st-export', HTMLButtonElement, dialog).addEventListener('click', async () => {
+  query('#st-export', HTMLButtonElement, root).addEventListener('click', async () => {
     const { settings, history, registers } = getState();
     const name = `construction-calculator-${new Date().toISOString().slice(0, 10)}.json`;
     const file = new File([serializeExport({ settings, history, registers })], name, { type: 'application/json' });
@@ -127,7 +127,7 @@ export function mountSettings(store, dialog) {
     }
   });
 
-  query('#st-import', HTMLButtonElement, dialog).addEventListener('click', () => fileInput.click());
+  query('#st-import', HTMLButtonElement, root).addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     fileInput.value = '';

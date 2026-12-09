@@ -1,15 +1,18 @@
 // @ts-check
-// Unit tables for the ten conversion categories and convert().
+// Unit tables for the eleven conversion categories and convert().
 //
 // Every unit converts to and from its category's base unit through toBase/fromBase functions, so
 // scale-factor units, affine units (degF, degC) and non-linear units (pitch, percent grade) share
-// one shape. Base units: length in, area in^2, volume in^3, pressure Pa, force N, density kg/m^3,
+// one shape. Base units: length in, area in^2, volume in^3, pressure Pa, force N, torque N*m, density kg/m^3,
 // temperature K, flow m^3/s, velocity m/s, angle rad.
 //
 // Exact definitions used: 1 in = 25.4 mm, 1 ft = 0.3048 m, 1 yd = 0.9144 m,
 // 1 lb = 0.45359237 kg, standard gravity g = 9.80665 m/s^2, 1 US gal = 231 in^3 = 4 US qt,
 // 1 board foot = 144 in^3, 1 yd^3 = 27 ft^3, 1 psf = 1/144 psi, 1 acre = 43 560 ft^2
 // (international foot), 1 square = 100 ft^2.
+//
+// Torque: 1 ft*lbf = 0.3048 m x 4.4482216152605 N = 1.3558179483314004 N*m, and 1 in*lbf is
+// 1 ft*lbf / 12 (written as a division so 12 in*lb is exactly 1 ft*lb).
 //
 // Weight vs mass: the force/weight category treats pounds, ounces, tons, kilograms and tonnes as
 // weights through standard gravity, so 1 lb is the same as 1 lbf and 1 kg is 9.80665 N.
@@ -37,6 +40,8 @@ const YD_M = 0.9144;
 const LB_KG = 0.45359237;
 const G = 9.80665;
 const LBF_N = LB_KG * G;
+/** N*m per ft*lbf */
+const FTLBF_NM = LBF_N * FT_M;
 /** m^2 per in^2 and m^3 per in^3 */
 const IN2_M2 = IN_M * IN_M;
 const IN3_M3 = IN_M * IN_M * IN_M;
@@ -50,6 +55,7 @@ export const CATEGORIES = Object.freeze(
     'volume',
     'pressure',
     'force',
+    'torque',
     'density',
     'temperature',
     'flow',
@@ -65,6 +71,7 @@ export const CATEGORY_LABELS = Object.freeze({
   volume: 'Volume',
   pressure: 'Pressure / stress',
   force: 'Force / weight',
+  torque: 'Torque',
   density: 'Density',
   temperature: 'Temperature',
   flow: 'Flow',
@@ -146,6 +153,10 @@ export const UNITS = Object.freeze([
   ratio('ton', 'ton', 'short tons', 'force', 2000 * LBF_N),
   ratio('kg', 'kg', 'kilograms', 'force', G),
   ratio('tonne', 'tonne', 'metric tonnes', 'force', 1000 * G),
+
+  ratio('inlb', 'in·lb', 'inch-pounds', 'torque', FTLBF_NM, 12),
+  ratio('ftlb', 'ft·lb', 'foot-pounds', 'torque', FTLBF_NM),
+  ratio('Nm', 'N·m', 'newton-metres', 'torque', 1),
 
   ratio('lbft3', 'lb/ft³', 'pounds per cubic foot', 'density', LB_KG, FT_M ** 3),
   ratio('lbyd3', 'lb/yd³', 'pounds per cubic yard', 'density', LB_KG, YD_M ** 3),
@@ -233,6 +244,21 @@ export function unitsIn(category) {
  */
 export function baseUnitIdForDim(dim) {
   return dim === 1 ? 'in' : dim === 2 ? 'in2' : dim === 3 ? 'in3' : null;
+}
+
+/**
+ * What the converter prefills from the calculator's result when the Convert tab is selected. A
+ * dimensionless result prefills the value in any category. A length, area or volume prefills the
+ * value and the From unit only when the remembered category is that dimension's own; the category
+ * itself is never changed.
+ * @param {number} dim dimension of the calculator's result
+ * @param {UnitCategory} category the converter's remembered category
+ * @returns {{ from: string | null } | null} `from` is the unit to select, null for the value alone; null when nothing is prefilled
+ */
+export function prefillFor(dim, category) {
+  if (dim === 0) return { from: null };
+  const base = baseUnitIdForDim(dim);
+  return base !== null && BY_ID.get(base)?.category === category ? { from: base } : null;
 }
 
 /**

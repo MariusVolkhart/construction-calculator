@@ -1,5 +1,6 @@
 // @ts-check
-// Hardware keyboard (iPad): the same key names as the on-screen keypad.
+// Hardware keyboard (iPad): the same key names as the on-screen keypad. Input reaches the calculator
+// only while the Calculator tab is selected.
 
 import { pressKey } from './keypad.js';
 
@@ -30,8 +31,11 @@ const KEYS = new Map([
 export function mountKeyboard(store) {
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return;
+    if (!document.querySelector('input[name="view"][value="calc"]:checked')) return;
+    const radio = e.target instanceof HTMLInputElement && e.target.type === 'radio';
+    if (e.target instanceof HTMLInputElement && !radio) return;
+    if (e.target instanceof HTMLTextAreaElement) return;
+    if ((e.target instanceof HTMLButtonElement || radio) && (e.key === 'Enter' || e.key === ' ')) return;
     if (document.querySelector('dialog:modal, :popover-open')) return;
     const k = /^[0-9]$/.test(e.key) ? e.key : KEYS.get(e.key);
     if (!k) return;

@@ -4,7 +4,8 @@
 
 import { evaluateTokens } from '../core/evaluate.js';
 import { tokensToText } from '../core/tokens.js';
-import { formatQuantity, nextFormat } from '../core/format.js';
+import { formatQuantity, nextFormat, nextKeyFormat } from '../core/format.js';
+import { CATEGORIES } from '../core/units.js';
 import { formatAngle } from '../core/angle.js';
 
 /** @typedef {import('./actions.js').State} State */
@@ -23,6 +24,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   defaultFormat: 'ftInFrac',
   quickFractions: Object.freeze(['1/2', '1/4', '1/8', '1/16']),
   angleFormat: 'deg',
+  convertCategory: 'length',
 });
 
 /** @type {Calc} */
@@ -110,8 +112,45 @@ export function currentValue(state) {
 }
 
 /**
+ * The calculation shown above the current entry: the newest history entry while the entry is
+ * uncommitted. Right after `=` it is null, because the result on the display is that calculation.
+ * @param {State} state
+ * @returns {import('./actions.js').HistoryEntry | null}
+ */
+export function lastCalculation(state) {
+  return state.calc.committed ? null : (state.history[0] ?? null);
+}
+
+/**
+ * The register RCL inserts: the last one in the list, which is the most recently stored unless the
+ * list was reordered.
+ * @param {State} state
+ * @returns {import('./actions.js').Register | undefined}
+ */
+export function lastRegister(state) {
+  return state.registers.at(-1);
+}
+
+/**
+ * STO: the current value (the result, or the live value of the expression) becomes a new register.
+ * With no value the calculator shows why, and nothing is stored.
+ * @param {State} state
+ * @param {string} id
+ * @returns {State}
+ */
+function store(state, id) {
+  const value = currentValue(state);
+  if (value) return { ...state, registers: [...state.registers, { id, label: '', value }] };
+  const { calc } = state;
+  const r = evaluateTokens(calc.tokens);
+  const error = calc.tokens.length > 0 && !r.ok ? r.error : 'Nothing to store';
+  return { ...state, calc: { ...calc, error } };
+}
+
+/**
  * Tokens an edit starts from. After `=` the result is kept as a value only when the edit continues
- * the calculation (an operator, a postfix, a function); anything else starts a new expression.
+ * the calculation (an operator, a postfix, a function, or a leading `/`); anything else starts a
+ * new expression.
  * @param {State} state
  * @param {boolean} continues
  * @returns {readonly Token[]}
@@ -270,7 +309,7 @@ export function reduce(state, action) {
   switch (action.type) {
     case 'calc/input': {
       const first = action.tokens.find((t) => t.t !== 'space');
-      return enter(state, action.tokens, first?.t === 'op' || first?.t === 'post');
+      return enter(state, action.tokens, first?.t === 'op' || first?.t === 'post' || first?.t === 'frac');
     }
     case 'calc/func':
       return wrap(state, action.f);
@@ -284,7 +323,15 @@ export function reduce(state, action) {
       return evaluate(state, action);
     case 'calc/cycleFormat': {
       const { q } = state.calc;
-      return q ? { ...state, calc: { ...state.calc, format: nextFormat(q.dim, formatOf(state)) } } : state;
+      if (!q) return state;
+      const next = action.key ? nextKeyFormat : nextFormat;
+      return { ...state, calc: { ...state.calc, format: next(q.dim, formatOf(state)) } };
+    }
+    case 'calc/store':
+      return store(state, action.id);
+    case 'calc/recallLast': {
+      const r = lastRegister(state);
+      return r ? reduce(state, { type: 'calc/insertRegister', id: r.id }) : state;
     }
     case 'calc/insertHistory': {
       const e = state.history.find((h) => h.id === action.id);
@@ -314,6 +361,8 @@ export function reduce(state, action) {
       [next[i], next[j]] = [next[j], next[i]];
       return { ...state, registers: next };
     }
+    case 'registers/clear':
+      return state.registers.length === 0 ? state : { ...state, registers: [] };
     case 'registers/delete':
       return state.registers.some((r) => r.id === action.id) ? { ...state, registers: state.registers.filter((r) => r.id !== action.id) } : state;
     case 'settings/update': {
@@ -322,6 +371,10 @@ export function reduce(state, action) {
       if (Object.keys(patch).every((k) => now[k] === patch[k])) return state;
       return { ...state, settings: { ...state.settings, ...action.patch } };
     }
+    case 'settings/setConvertCategory':
+      return !CATEGORIES.includes(action.category) || state.settings.convertCategory === action.category
+        ? state
+        : { ...state, settings: { ...state.settings, convertCategory: action.category } };
     case 'data/import':
       return { ...action.data, calc: EMPTY_CALC };
   }

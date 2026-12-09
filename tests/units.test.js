@@ -9,6 +9,7 @@ import {
   getUnit,
   convert,
   baseUnitIdForDim,
+  prefillFor,
 } from '../js/core/units.js';
 import { value, message, closeRel, closeTo, must } from './helpers.js';
 
@@ -32,13 +33,14 @@ describe('unit tables cover every required category and unit', () => {
     volume: ['in3', 'ft3', 'yd3', 'bf', 'gal', 'qt', 'L', 'm3'],
     pressure: ['psi', 'psf', 'ksi', 'Pa', 'kPa', 'MPa', 'bar', 'inH2O', 'inHg'],
     force: ['lbf', 'kip', 'N', 'kN', 'oz', 'lb', 'ton', 'kg', 'tonne'],
+    torque: ['inlb', 'ftlb', 'Nm'],
     density: ['lbft3', 'lbyd3', 'tonyd3', 'kgm3'],
     temperature: ['degF', 'degC', 'K'],
     flow: ['gpm', 'cfm', 'Ls', 'm3h'],
     velocity: ['fts', 'ftmin', 'mph', 'ms', 'kmh'],
     angle: ['deg', 'dms', 'rad', 'pitch', 'grade'],
   };
-  it('has the ten categories in spec order', () => {
+  it('has the eleven categories in spec order', () => {
     assert.deepEqual([...CATEGORIES], Object.keys(expected));
   });
   for (const [category, ids] of Object.entries(expected)) {
@@ -81,6 +83,27 @@ describe('unit tables cover every required category and unit', () => {
     assert.equal(baseUnitIdForDim(0), null);
     assert.equal(baseUnitIdForDim(4), null);
     assert.equal(baseUnitIdForDim(-1), null);
+  });
+});
+
+describe('converter prefill rule', () => {
+  it('a dimensionless result prefills the value only, in any category', () => {
+    for (const c of CATEGORIES) assert.deepEqual(prefillFor(0, c), { from: null }, c);
+  });
+  it('a length, area or volume prefills the value and From when the remembered category matches', () => {
+    assert.deepEqual(prefillFor(1, 'length'), { from: 'in' });
+    assert.deepEqual(prefillFor(2, 'area'), { from: 'in2' });
+    assert.deepEqual(prefillFor(3, 'volume'), { from: 'in3' });
+  });
+  it('a length, area or volume prefills nothing when the category differs', () => {
+    assert.equal(prefillFor(1, 'torque'), null);
+    assert.equal(prefillFor(1, 'area'), null);
+    assert.equal(prefillFor(2, 'length'), null);
+    assert.equal(prefillFor(3, 'pressure'), null);
+  });
+  it('another dimension prefills nothing', () => {
+    assert.equal(prefillFor(4, 'length'), null);
+    assert.equal(prefillFor(-1, 'length'), null);
   });
 });
 
@@ -287,6 +310,30 @@ describe('convert errors', () => {
   });
   it('negative zero is normalised', () => {
     assert.equal(Object.is(value(convert(-0, 'in', 'ft')), 0), true);
+  });
+});
+
+describe('torque', () => {
+  it('12 in·lb is 1 ft·lb', () => {
+    expectConv(12, 'inlb', 'ftlb', 1);
+    expectConv(1, 'ftlb', 'inlb', 12);
+  });
+  it('1 ft·lb is 0.3048 m x 4.4482216152605 N = 1.3558179483314004 N·m', () => {
+    expectConv(1, 'ftlb', 'Nm', 1.3558179483314004);
+    expectConv(1.3558179483314004, 'Nm', 'ftlb', 1);
+  });
+  it('1 in·lb is 0.1129848290276167 N·m', () => {
+    expectConv(1, 'inlb', 'Nm', 1.3558179483314004 / 12);
+    expectConv(100, 'inlb', 'Nm', 11.29848290276167);
+  });
+  it('is labelled, with symbols that name the unit', () => {
+    assert.equal(CATEGORY_LABELS.torque, 'Torque');
+    assert.equal(getUnit('inlb')?.symbol, 'in·lb');
+    assert.equal(getUnit('ftlb')?.symbol, 'ft·lb');
+    assert.equal(getUnit('Nm')?.symbol, 'N·m');
+  });
+  it('does not convert to force', () => {
+    assert.match(message(convert(1, 'ftlb', 'lbf')), /torque/i);
   });
 });
 

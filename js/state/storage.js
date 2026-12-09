@@ -5,6 +5,7 @@
 
 import { DEFAULT_SETTINGS } from './reducer.js';
 import { isFractionPrecision } from '../core/fraction.js';
+import { CATEGORIES } from '../core/units.js';
 import { ok, err } from '../core/types.js';
 
 /** @typedef {import('./actions.js').State} State */
@@ -20,12 +21,21 @@ const FORMATS = ['ftInFrac', 'inFrac', 'decFt', 'decIn', 'metric'];
 const ANGLES = ['deg', 'dms', 'pitch'];
 
 /**
+ * Settings v1 -> v2: the converter remembers its category.
+ * @param {unknown} data
+ * @returns {unknown}
+ */
+function addConvertCategory(data) {
+  return isObject(data) ? { ...data, convertCategory: DEFAULT_SETTINGS.convertCategory } : data;
+}
+
+/**
  * Per slice: storage key, current schema version, and `steps` where steps[n - 1] upgrades stored
  * data from version n to n + 1. Add a step here whenever a slice's stored shape changes.
  * @type {Record<SliceName, { key: string, version: number, steps: ReadonlyArray<(data: unknown) => unknown> }>}
  */
 const SLICES = {
-  settings: { key: 'cc.settings', version: 1, steps: [] },
+  settings: { key: 'cc.settings', version: 2, steps: [addConvertCategory] },
   history: { key: 'cc.history', version: 1, steps: [] },
   registers: { key: 'cc.registers', version: 1, steps: [] },
 };
@@ -57,6 +67,9 @@ export function cleanSettings(data) {
     defaultFormat: oneOf(d.defaultFormat, FORMATS) ? /** @type {Settings['defaultFormat']} */ (d.defaultFormat) : DEFAULT_SETTINGS.defaultFormat,
     quickFractions: fractions ?? DEFAULT_SETTINGS.quickFractions,
     angleFormat: oneOf(d.angleFormat, ANGLES) ? /** @type {Settings['angleFormat']} */ (d.angleFormat) : DEFAULT_SETTINGS.angleFormat,
+    convertCategory: oneOf(d.convertCategory, CATEGORIES)
+      ? /** @type {Settings['convertCategory']} */ (d.convertCategory)
+      : DEFAULT_SETTINGS.convertCategory,
   };
 }
 

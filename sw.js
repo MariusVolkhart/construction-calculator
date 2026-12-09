@@ -43,6 +43,8 @@ const ASSETS = [
   './js/ui/history.js',
   './js/ui/keyboard.js',
   './js/ui/keypad.js',
+  './js/ui/longpress.js',
+  './js/ui/recall.js',
   './js/ui/registers.js',
   './js/ui/settings.js',
   './js/ui/triangle-view.js',

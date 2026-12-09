@@ -1,9 +1,9 @@
 // @ts-check
-// Unit converter: a category picker plus from/to unit pickers. Opening it with a result on the
-// display prefills the value; for a length, area or volume the category and source unit are preset
-// to the quantity's own base, so choosing one target unit shows the answer.
+// Unit converter view: a category picker plus from/to unit pickers. The category is the one the user
+// last picked (settings.convertCategory) and is never switched automatically. Selecting the Convert
+// tab with a result on the display prefills the value (core/units.js prefillFor decides what else).
 
-import { CATEGORIES, CATEGORY_LABELS, unitsIn, getUnit, convert, baseUnitIdForDim } from '../core/units.js';
+import { CATEGORIES, CATEGORY_LABELS, unitsIn, getUnit, convert, prefillFor } from '../core/units.js';
 import { ok, err } from '../core/types.js';
 import { query } from './dom.js';
 
@@ -63,17 +63,18 @@ function fillUnits(select, units, placeholder) {
 
 /**
  * @param {AppStore} store
- * @param {HTMLDialogElement} dialog
+ * @param {HTMLElement} root the Convert view
+ * @param {() => void} onSend called after "Use in calculator" has inserted the value
  */
-export function mountConvert(store, dialog) {
+export function mountConvert(store, root, onSend) {
   const { dispatch, getState } = store;
-  const category = query('#cv-category', HTMLSelectElement, dialog);
-  const input = query('#cv-value', HTMLInputElement, dialog);
-  const fromSelect = query('#cv-from', HTMLSelectElement, dialog);
-  const toSelect = query('#cv-to', HTMLSelectElement, dialog);
-  const out = query('#cv-result', HTMLOutputElement, dialog);
-  const msg = query('#cv-msg', HTMLElement, dialog);
-  const send = query('#cv-send', HTMLButtonElement, dialog);
+  const category = query('#cv-category', HTMLSelectElement, root);
+  const input = query('#cv-value', HTMLInputElement, root);
+  const fromSelect = query('#cv-from', HTMLSelectElement, root);
+  const toSelect = query('#cv-to', HTMLSelectElement, root);
+  const out = query('#cv-result', HTMLOutputElement, root);
+  const msg = query('#cv-msg', HTMLElement, root);
+  const send = query('#cv-send', HTMLButtonElement, root);
 
   /**
    * The quantity that was prefilled and its unit, while the value is untouched: changing the source
@@ -124,6 +125,7 @@ export function mountConvert(store, dialog) {
   category.addEventListener('change', () => {
     prefill = null;
     setCategory(category.value);
+    dispatch({ type: 'settings/setConvertCategory', category: /** @type {UnitCategory} */ (category.value) });
     render();
   });
   fromSelect.addEventListener('change', () => {
@@ -140,21 +142,25 @@ export function mountConvert(store, dialog) {
     render();
   });
 
-  query('[data-dialog="convert-dialog"]', HTMLElement).addEventListener('click', () => {
-    const q = getState().calc.q;
-    if (!q) return;
-    const base = baseUnitIdForDim(q.dim);
-    if (base) {
-      setCategory(unitOf(base).category);
-      fromSelect.value = base;
-      toSelect.value = '';
-      prefill = { value: q.value, unit: base };
-    } else if (q.dim === 0) {
+  query('input[name="view"][value="convert"]', HTMLInputElement).addEventListener('change', () => {
+    const { calc, settings } = getState();
+    if (category.value !== settings.convertCategory) {
       prefill = null;
-    } else {
+      setCategory(settings.convertCategory);
+    }
+    const plan = calc.q && prefillFor(calc.q.dim, settings.convertCategory);
+    if (!calc.q || !plan) {
+      render();
       return;
     }
-    input.value = plain(q.value);
+    if (plan.from) {
+      fromSelect.value = plan.from;
+      toSelect.value = '';
+      prefill = { value: calc.q.value, unit: plan.from };
+    } else {
+      prefill = null;
+    }
+    input.value = plain(calc.q.value);
     render();
   });
 
@@ -164,9 +170,9 @@ export function mountConvert(store, dialog) {
     // Same category, so from.toBase is the quantity's exact base value (in, in^2 or in^3).
     const q = to.dim === undefined ? { value: result.value, dim: 0 } : { value: from.toBase(result.input), dim: to.dim };
     dispatch({ type: 'calc/insertValue', value: { kind: 'quantity', q, format: getState().settings.defaultFormat } });
-    dialog.close();
+    onSend();
   });
 
-  setCategory(category.value);
+  setCategory(getState().settings.convertCategory);
   render();
 }

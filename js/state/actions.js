@@ -7,6 +7,7 @@
 /** @typedef {import('../core/types.js').DisplayFormat} DisplayFormat */
 /** @typedef {import('../core/types.js').FractionPrecision} FractionPrecision */
 /** @typedef {import('../core/types.js').AngleFormat} AngleFormat */
+/** @typedef {import('../core/types.js').UnitCategory} UnitCategory */
 
 /**
  * @typedef {{
@@ -14,6 +15,7 @@
  *   readonly defaultFormat: DisplayFormat,
  *   readonly quickFractions: readonly string[],
  *   readonly angleFormat: AngleFormat,
+ *   readonly convertCategory: UnitCategory,
  * }} Settings
  */
 
@@ -62,13 +64,18 @@
 /** @typedef {{ settings: Settings, history: readonly HistoryEntry[], registers: readonly Register[] }} Data */
 
 /**
+ * `calc/cycleFormat` is the tap on the result and steps through every available format; with
+ * `key: true` it is the a⇄b key and steps through the shorter key cycle. `calc/store` is STO and
+ * `calc/recallLast` is RCL.
  * @typedef {{ type: 'calc/input', tokens: Token[] }
  *   | { type: 'calc/func', f: 'sqrt' | 'recip' }
  *   | { type: 'calc/neg' }
  *   | { type: 'calc/backspace' }
  *   | { type: 'calc/clear' }
  *   | { type: 'calc/evaluate', id: string, timestamp: number }
- *   | { type: 'calc/cycleFormat' }
+ *   | { type: 'calc/cycleFormat', key?: boolean }
+ *   | { type: 'calc/store', id: string }
+ *   | { type: 'calc/recallLast' }
  *   | { type: 'calc/insertHistory', id: string }
  *   | { type: 'calc/insertRegister', id: string }
  *   | { type: 'calc/insertValue', value: StoredValue }
@@ -79,7 +86,9 @@
  *   | { type: 'registers/rename', id: string, label: string }
  *   | { type: 'registers/move', id: string, delta: -1 | 1 }
  *   | { type: 'registers/delete', id: string }
+ *   | { type: 'registers/clear' }
  *   | { type: 'settings/update', patch: Partial<Settings> }
+ *   | { type: 'settings/setConvertCategory', category: UnitCategory }
  *   | { type: 'data/import', data: Data }} Action
  */
 

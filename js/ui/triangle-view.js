@@ -122,19 +122,20 @@ function toward(from, to, length) {
 
 /**
  * @param {AppStore} store
- * @param {HTMLDialogElement} dialog
+ * @param {HTMLElement} root the Triangle view
+ * @param {() => void} onSend called after "Send to calculator" has inserted the value
  */
-export function mountTriangle(store, dialog) {
+export function mountTriangle(store, root, onSend) {
   const { dispatch, getState } = store;
-  const msg = query('#tri-msg', HTMLElement, dialog);
-  const hint = query('#tri-hint', HTMLElement, dialog);
-  const note = query('#tri-note', HTMLElement, dialog);
-  const choices = query('#tri-solutions', HTMLElement, dialog);
-  const shapeSvg = query('#tri-svg', SVGSVGElement, dialog);
-  const tagSvg = query('#tri-tags', SVGSVGElement, dialog);
-  const list = query('#tri-values', HTMLUListElement, dialog);
-  const keys = query('#tri-keys', HTMLElement, dialog);
-  const regMenu = query('#tri-regs', HTMLElement, dialog);
+  const msg = query('#tri-msg', HTMLElement, root);
+  const hint = query('#tri-hint', HTMLElement, root);
+  const note = query('#tri-note', HTMLElement, root);
+  const choices = query('#tri-solutions', HTMLElement, root);
+  const shapeSvg = query('#tri-svg', SVGSVGElement, root);
+  const tagSvg = query('#tri-tags', SVGSVGElement, root);
+  const list = query('#tri-values', HTMLUListElement, root);
+  const keys = query('#tri-keys', HTMLElement, root);
+  const regMenu = query('#tri-regs', HTMLElement, root);
 
   /** @type {Map<string, HTMLInputElement>} */
   const inputs = new Map();
@@ -151,10 +152,10 @@ export function mountTriangle(store, dialog) {
   let target = null;
 
   /** @returns {Mode} */
-  const modeNow = () => (query('input[name="tri-mode"]:checked', HTMLInputElement, dialog).value === 'right' ? 'right' : 'general');
+  const modeNow = () => (query('input[name="tri-mode"]:checked', HTMLInputElement, root).value === 'right' ? 'right' : 'general');
 
-  for (const f of FIELDS.general) inputs.set(`general:${f.key}`, query(`#tri-general input[data-field="${f.key}"]`, HTMLInputElement, dialog));
-  query('#tri-right', HTMLElement, dialog).append(
+  for (const f of FIELDS.general) inputs.set(`general:${f.key}`, query(`#tri-general input[data-field="${f.key}"]`, HTMLInputElement, root));
+  query('#tri-right', HTMLElement, root).append(
     ...FIELDS.right.map((f) => {
       const row = cloneTemplate('tri-field');
       query('.name', HTMLElement, row).textContent = f.label;
@@ -514,15 +515,15 @@ export function mountTriangle(store, dialog) {
     if (text) insert(text);
   });
 
-  dialog.addEventListener('focusin', (e) => {
+  root.addEventListener('focusin', (e) => {
     if (e.target instanceof HTMLInputElement && e.target.dataset.field) active = e.target;
   });
-  dialog.addEventListener('input', (e) => {
+  root.addEventListener('input', (e) => {
     if (!(e.target instanceof HTMLInputElement) || !e.target.dataset.field) return;
     takeOver(e.target);
     update();
   });
-  dialog.addEventListener('change', (e) => {
+  root.addEventListener('change', (e) => {
     if (!(e.target instanceof HTMLInputElement)) return;
     if (e.target.name === 'tri-mode') update();
     else if (e.target.name === 'tri-solution') {
@@ -576,7 +577,7 @@ export function mountTriangle(store, dialog) {
     update();
   };
 
-  dialog.addEventListener('click', (e) => {
+  root.addEventListener('click', (e) => {
     const btn = hit(e, '#tri-right button[data-field], #tri-general .actions button');
     if (!btn) return;
     const mode = modeNow();
@@ -619,7 +620,7 @@ export function mountTriangle(store, dialog) {
     if (!btn || !row) return;
     if (btn.dataset.a === 'send') {
       dispatch({ type: 'calc/insertValue', value: row.value });
-      dialog.close();
+      onSend();
     } else if (btn.dataset.a === 'save') {
       dispatch({ type: 'registers/add', id: newId(), label: row.label, value: row.value });
       note.textContent = `Saved ${row.label} to the registers.`;

@@ -10,11 +10,11 @@
  * @typedef {{ readonly value: number, readonly dim: Dimension }} Quantity
  */
 
-/** @typedef {'length'|'area'|'volume'|'pressure'|'force'|'density'|'temperature'|'flow'|'velocity'|'angle'} UnitCategory */
+/** @typedef {'length'|'area'|'volume'|'pressure'|'force'|'torque'|'density'|'temperature'|'flow'|'velocity'|'angle'} UnitCategory */
 
 /**
  * Base units: length in, area in^2, volume in^3 (same base as Quantity), pressure Pa, force N,
- * density kg/m^3, temperature K, flow m^3/s, velocity m/s, angle rad.
+ * torque N*m, density kg/m^3, temperature K, flow m^3/s, velocity m/s, angle rad.
  * toBase/fromBase are functions so affine (degF, degC) and non-linear (pitch, % grade) units fit
  * the same shape.
  * @typedef {{

@@ -101,12 +101,14 @@ export function roundingError(actual, shown, precision) {
 }
 
 /**
- * `+1/32"`, `+<1/64"`, or with a minus sign for negative errors.
+ * `+1/32"`, `+<1/64"`, or with a minus sign for negative errors. `mark` is the unit mark that ends
+ * the text: an inch mark for a length, empty for a plain number shown as a fraction.
  * @param {RoundingError} e
+ * @param {string} [mark]
  * @returns {string}
  */
-export function formatRoundingError(e) {
-  return `${e.negative ? MINUS : '+'}${e.lessThan ? '<' : ''}${e.num}/${e.den}"`;
+export function formatRoundingError(e, mark = '"') {
+  return `${e.negative ? MINUS : '+'}${e.lessThan ? '<' : ''}${e.num}/${e.den}${mark}`;
 }
 
 /**

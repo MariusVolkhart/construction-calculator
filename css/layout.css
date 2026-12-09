@@ -13,21 +13,33 @@
     height: 100%;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas: "bar" "calc";
-    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "calc" "bar";
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 
-    & > .toolbar { grid-area: bar; }
-    & > .calc { grid-area: calc; }
+    & > .calc, & > .view { grid-area: calc; }
+    & > .tabbar { grid-area: bar; }
     & > .panel { grid-area: panel; }
+
+    & > .view {
+      display: none;
+      grid-template-rows: minmax(0, 1fr);
+      min-height: 0;
+      width: 100%;
+      max-width: 44rem;
+      margin-inline: auto;
+    }
+    &:has(input[name="view"][value="convert"]:checked) > #view-convert,
+    &:has(input[name="view"][value="triangle"]:checked) > #view-triangle,
+    &:has(input[name="view"][value="settings"]:checked) > #view-settings { display: grid; }
+    &:has(input[name="view"]:not([value="calc"]):checked) > .calc { display: none; }
 
     @container app (width < 694px) {
       & > .panel { display: none; }
     }
     @container app (width >= 694px) {
       grid-template-columns: minmax(0, 1fr) clamp(18rem, 36cqw, 26rem);
-      grid-template-areas: "bar bar" "calc panel";
-      .sheet-btn { display: none; }
+      grid-template-areas: "calc panel" "bar bar";
     }
   }
   .panel {
@@ -37,23 +49,55 @@
     min-height: 0;
   }
   .calc {
+    --keypad-h: clamp(15rem, 58dvh, 34rem);
+    --quick-h: 2.6rem;
+    --pad-gap: 0.5rem;
+    --pad-end: 0.75rem;
+    --tape-h: calc(var(--keypad-h) + var(--quick-h) + var(--pad-gap) + var(--pad-end));
     display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+    flex-direction: column-reverse;
     min-height: 0;
-    padding: 0.5rem 0.75rem 0.75rem;
     max-width: 44rem;
     margin-inline: auto;
     width: 100%;
+    overflow-y: auto;
+    overscroll-behavior: none;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
+
+    @media (prefers-reduced-motion: no-preference) {
+      scroll-behavior: smooth;
+    }
+  }
+  .pad {
+    flex: 0 0 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--pad-gap);
+    min-height: 0;
+    padding: 0.5rem 0.75rem var(--pad-end);
+    scroll-snap-align: end;
+  }
+  .tape {
+    flex: none;
+    height: var(--tape-h);
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    padding: 0.5rem 0.75rem;
+    scroll-snap-align: start;
+
+    @container app (width >= 694px) {
+      display: none;
+    }
   }
   .display { flex: 1 1 6rem; }
-  .quick { flex: none; height: 2.6rem; }
-  .keypad { flex: none; height: clamp(15rem, 58dvh, 34rem); }
+  .quick { flex: none; height: var(--quick-h); }
+  .keypad { flex: none; height: var(--keypad-h); }
 
   @media (orientation: landscape) and (max-height: 500px) {
-    .calc {
+    .calc { max-width: none; }
+    .pad {
       display: grid;
-      max-width: none;
       grid-template-columns: 1fr 1fr;
       grid-template-rows: minmax(0, 1fr) auto;
       column-gap: 0.75rem;

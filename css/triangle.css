@@ -1,6 +1,6 @@
 /* Triangle solver: mode switch, fields, entry keys, solution picker, drawing, solved values. */
 @layer components {
-  #triangle-dialog {
+  .pane.triangle {
     &:has(input[value="right"]:checked) #tri-general,
     &:has(input[value="general"]:checked) #tri-right { display: none; }
   }
