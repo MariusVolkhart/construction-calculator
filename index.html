@@ -92,103 +92,111 @@
 </div></div>
 
 <dialog id="sheet" class="sheet" aria-label="History and registers">
-  <form method="dialog"><button class="grabber" aria-label="Close history and registers"></button></form>
+  <div class="surface">
+    <form method="dialog"><button class="grabber" aria-label="Close history and registers"></button></form>
+  </div>
 </dialog>
 <dialog id="convert-dialog" class="sheet" aria-label="Convert units">
-  <form method="dialog"><button class="grabber" aria-label="Close converter"></button></form>
-  <div class="pane convert">
-    <h2>Convert</h2>
-    <label>Category <select id="cv-category"></select></label>
-    <label>Value <input id="cv-value" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
-    <label>From <select id="cv-from"></select></label>
-    <label>To <select id="cv-to"></select></label>
-    <output id="cv-result" class="answer" for="cv-value cv-from cv-to"></output>
-    <p id="cv-msg" class="problem" role="alert"></p>
-    <button type="button" id="cv-send" class="action" disabled>Use in calculator</button>
+  <div class="surface">
+    <form method="dialog"><button class="grabber" aria-label="Close converter"></button></form>
+    <div class="pane convert">
+      <h2>Convert</h2>
+      <label>Category <select id="cv-category"></select></label>
+      <label>Value <input id="cv-value" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+      <label>From <select id="cv-from"></select></label>
+      <label>To <select id="cv-to"></select></label>
+      <output id="cv-result" class="answer" for="cv-value cv-from cv-to"></output>
+      <p id="cv-msg" class="problem" role="alert"></p>
+      <button type="button" id="cv-send" class="action" disabled>Use in calculator</button>
+    </div>
   </div>
 </dialog>
 <dialog id="triangle-dialog" class="sheet" aria-label="Triangle solver">
-  <form method="dialog"><button class="grabber" aria-label="Close triangle solver"></button></form>
-  <div class="pane triangle">
-    <h2>Triangle</h2>
-    <div class="tabs" role="radiogroup" aria-label="Triangle type">
-      <label><input type="radio" name="tri-mode" value="general" class="sr-only" checked>General</label>
-      <label><input type="radio" name="tri-mode" value="right" class="sr-only">Right</label>
-    </div>
-    <fieldset id="tri-general" class="schematic">
-      <legend class="sr-only">General triangle: enter 3 values, at least one side</legend>
-      <svg class="sketch" viewBox="0 0 108 84" aria-hidden="true" focusable="false">
-        <polygon points="6,80 102,80 54,6"/>
-        <text x="38" y="45">a</text><text x="54" y="71">b</text><text x="70" y="45">c</text>
-        <text x="86" y="72">A</text><text x="54" y="22">B</text><text x="22" y="72">C</text>
-      </svg>
-      <input type="text" data-field="a" aria-label="Side a" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-      <input type="text" data-field="b" aria-label="Side b" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-      <input type="text" data-field="c" aria-label="Side c" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-      <input type="text" data-field="A" aria-label="Angle A" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-      <input type="text" data-field="B" aria-label="Angle B" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-      <input type="text" data-field="C" aria-label="Angle C" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-      <div class="actions">
-        <button type="button" data-a="reg" aria-label="Fill the selected box from a register">Register</button>
-        <button type="button" data-a="clear" aria-label="Clear the selected box">Clear</button>
+  <div class="surface">
+    <form method="dialog"><button class="grabber" aria-label="Close triangle solver"></button></form>
+    <div class="pane triangle">
+      <h2>Triangle</h2>
+      <div class="tabs" role="radiogroup" aria-label="Triangle type">
+        <label><input type="radio" name="tri-mode" value="general" class="sr-only" checked>General</label>
+        <label><input type="radio" name="tri-mode" value="right" class="sr-only">Right</label>
       </div>
-    </fieldset>
-    <fieldset id="tri-right" class="fields"><legend class="sr-only">Right triangle: enter 2 values</legend></fieldset>
-    <div id="tri-keys" class="keys" role="group" aria-label="Entry keys"></div>
-    <p id="tri-hint" class="hint"></p>
-    <p id="tri-msg" class="problem" role="alert"></p>
-    <p id="tri-note" class="hint" role="status"></p>
-    <div id="tri-solutions" class="choices" role="radiogroup" aria-label="Solutions"></div>
-    <div id="tri-drawing" class="drawing">
-      <svg id="tri-svg" viewBox="0 0 320 240" role="img" aria-label="Triangle drawn to scale"></svg>
-      <svg id="tri-tags" viewBox="0 0 320 240" role="group" aria-label="Triangle labels; select one to edit its field"></svg>
+      <fieldset id="tri-general" class="schematic">
+        <legend class="sr-only">General triangle: enter 3 values, at least one side</legend>
+        <svg class="sketch" viewBox="0 0 108 84" aria-hidden="true" focusable="false">
+          <polygon points="6,80 102,80 54,6"/>
+          <text x="38" y="45">a</text><text x="54" y="71">b</text><text x="70" y="45">c</text>
+          <text x="86" y="72">A</text><text x="54" y="22">B</text><text x="22" y="72">C</text>
+        </svg>
+        <input type="text" data-field="a" aria-label="Side a" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" data-field="b" aria-label="Side b" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" data-field="c" aria-label="Side c" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" data-field="A" aria-label="Angle A" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" data-field="B" aria-label="Angle B" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" data-field="C" aria-label="Angle C" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <div class="actions">
+          <button type="button" data-a="reg" aria-label="Fill the selected box from a register">Register</button>
+          <button type="button" data-a="clear" aria-label="Clear the selected box">Clear</button>
+        </div>
+      </fieldset>
+      <fieldset id="tri-right" class="fields"><legend class="sr-only">Right triangle: enter 2 values</legend></fieldset>
+      <div id="tri-keys" class="keys" role="group" aria-label="Entry keys"></div>
+      <p id="tri-hint" class="hint"></p>
+      <p id="tri-msg" class="problem" role="alert"></p>
+      <p id="tri-note" class="hint" role="status"></p>
+      <div id="tri-solutions" class="choices" role="radiogroup" aria-label="Solutions"></div>
+      <div id="tri-drawing" class="drawing">
+        <svg id="tri-svg" viewBox="0 0 320 240" role="img" aria-label="Triangle drawn to scale"></svg>
+        <svg id="tri-tags" viewBox="0 0 320 240" role="group" aria-label="Triangle labels; select one to edit its field"></svg>
+      </div>
+      <ul id="tri-values" class="list values"></ul>
+      <div id="tri-regs" class="menu" popover role="group" aria-label="Registers"></div>
     </div>
-    <ul id="tri-values" class="list values"></ul>
-    <div id="tri-regs" class="menu" popover role="group" aria-label="Registers"></div>
   </div>
 </dialog>
 <dialog id="settings-dialog" class="sheet" aria-label="Settings">
-  <form method="dialog"><button class="grabber" aria-label="Close settings"></button></form>
-  <div class="pane settings">
-    <h2>Settings</h2>
-    <label>Fraction precision
-      <select id="st-precision">
-        <option value="2">1/2</option><option value="4">1/4</option><option value="8">1/8</option>
-        <option value="16">1/16</option><option value="32">1/32</option><option value="64">1/64</option>
-      </select>
-    </label>
-    <label>Default display format
-      <select id="st-format">
-        <option value="ftInFrac">Feet, inches, fraction</option>
-        <option value="inFrac">Inches, fraction</option>
-        <option value="decFt">Decimal feet</option>
-        <option value="decIn">Decimal inches</option>
-        <option value="metric">Metric</option>
-      </select>
-    </label>
-    <label>Angle format
-      <select id="st-angle">
-        <option value="deg">Decimal degrees</option>
-        <option value="dms">Degrees, minutes, seconds</option>
-        <option value="pitch">Pitch (rise per 12)</option>
-      </select>
-    </label>
-    <fieldset class="fractions">
-      <legend>Quick fraction keys</legend>
-      <ul id="st-fractions" class="list"></ul>
-      <div class="add">
-        <input id="st-newfrac" type="text" inputmode="text" placeholder="3/8" aria-label="New quick fraction" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-        <button type="button" id="st-addfrac" class="action">Add</button>
-      </div>
-      <p id="st-fracmsg" class="problem" role="alert"></p>
-    </fieldset>
-    <fieldset class="data">
-      <legend>Data</legend>
-      <button type="button" id="st-export" class="action">Export settings, history and registers</button>
-      <button type="button" id="st-import" class="action">Import from a file</button>
-      <input id="st-file" type="file" accept=".json,application/json" hidden aria-label="Choose an export file">
-      <p id="st-msg" class="hint" role="status"></p>
-    </fieldset>
+  <div class="surface">
+    <form method="dialog"><button class="grabber" aria-label="Close settings"></button></form>
+    <div class="pane settings">
+      <h2>Settings</h2>
+      <label>Fraction precision
+        <select id="st-precision">
+          <option value="2">1/2</option><option value="4">1/4</option><option value="8">1/8</option>
+          <option value="16">1/16</option><option value="32">1/32</option><option value="64">1/64</option>
+        </select>
+      </label>
+      <label>Default display format
+        <select id="st-format">
+          <option value="ftInFrac">Feet, inches, fraction</option>
+          <option value="inFrac">Inches, fraction</option>
+          <option value="decFt">Decimal feet</option>
+          <option value="decIn">Decimal inches</option>
+          <option value="metric">Metric</option>
+        </select>
+      </label>
+      <label>Angle format
+        <select id="st-angle">
+          <option value="deg">Decimal degrees</option>
+          <option value="dms">Degrees, minutes, seconds</option>
+          <option value="pitch">Pitch (rise per 12)</option>
+        </select>
+      </label>
+      <fieldset class="fractions">
+        <legend>Quick fraction keys</legend>
+        <ul id="st-fractions" class="list"></ul>
+        <div class="add">
+          <input id="st-newfrac" type="text" inputmode="text" placeholder="3/8" aria-label="New quick fraction" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+          <button type="button" id="st-addfrac" class="action">Add</button>
+        </div>
+        <p id="st-fracmsg" class="problem" role="alert"></p>
+      </fieldset>
+      <fieldset class="data">
+        <legend>Data</legend>
+        <button type="button" id="st-export" class="action">Export settings, history and registers</button>
+        <button type="button" id="st-import" class="action">Import from a file</button>
+        <input id="st-file" type="file" accept=".json,application/json" hidden aria-label="Choose an export file">
+        <p id="st-msg" class="hint" role="status"></p>
+      </fieldset>
+    </div>
   </div>
 </dialog>
 <dialog id="import-dialog" class="alert" aria-labelledby="import-title">

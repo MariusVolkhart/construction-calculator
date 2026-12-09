@@ -239,23 +239,29 @@
   }
 
   .sheet {
-    width: min(100%, 44rem);
+    width: 100%;
     max-width: none;
+    height: 100dvh;
     max-height: none;
-    height: min(92dvh, 48rem);
-    margin: auto auto 0;
-    border-radius: 1.25rem 1.25rem 0 0;
-    background: var(--bg);
-    color: var(--label);
-    padding-bottom: env(safe-area-inset-bottom);
+    margin: 0;
+    background: transparent;
+    overflow-y: auto;
+    overscroll-behavior: none;
+    scroll-snap-type: y mandatory;
+    scrollbar-width: none;
     transform: translateY(100%);
     transition: transform 0.35s var(--ease), overlay 0.35s allow-discrete, display 0.35s allow-discrete;
 
     &[open] {
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
+      display: block;
       transform: none;
       @starting-style { transform: translateY(100%); }
+    }
+    &::before {
+      content: "";
+      display: block;
+      height: 100dvh;
+      scroll-snap-align: start;
     }
     &::backdrop {
       background: var(--scrim);
@@ -266,6 +272,18 @@
       opacity: 1;
       @starting-style { opacity: 0; }
     }
+  }
+  .surface {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: min(100%, 44rem);
+    height: min(92dvh, 48rem);
+    margin-inline: auto;
+    border-radius: 1.25rem 1.25rem 0 0;
+    background: var(--bg);
+    color: var(--label);
+    padding-bottom: env(safe-area-inset-bottom);
+    scroll-snap-align: end;
   }
   .grabber {
     display: block;
