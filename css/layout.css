@@ -44,7 +44,7 @@
   }
   .panel {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 0.5rem;
     min-height: 0;
   }
@@ -52,21 +52,12 @@
     --keypad-h: clamp(15rem, 58dvh, 34rem);
     --pad-gap: 0.5rem;
     --pad-end: 0.75rem;
-    --tape-h: calc(var(--keypad-h) + var(--pad-gap) + var(--pad-end));
     display: flex;
-    flex-direction: column-reverse;
+    flex-direction: column;
     min-height: 0;
     max-width: 44rem;
     margin-inline: auto;
     width: 100%;
-    overflow-y: auto;
-    overscroll-behavior: none;
-    scroll-snap-type: y mandatory;
-    scrollbar-width: none;
-
-    @media (prefers-reduced-motion: no-preference) {
-      scroll-behavior: smooth;
-    }
   }
   .pad {
     flex: 0 0 100%;
@@ -75,19 +66,6 @@
     gap: var(--pad-gap);
     min-height: 0;
     padding: 0.5rem 0.75rem var(--pad-end);
-    scroll-snap-align: end;
-  }
-  .tape {
-    flex: none;
-    height: var(--tape-h);
-    display: grid;
-    grid-template-rows: minmax(0, 1fr);
-    padding: 0.5rem 0.75rem;
-    scroll-snap-align: start;
-
-    @container app (width >= 694px) {
-      display: none;
-    }
   }
   .display { flex: 1 1 6rem; }
   .keypad { flex: none; height: var(--keypad-h); }

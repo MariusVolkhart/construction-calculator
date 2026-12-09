@@ -19,6 +19,7 @@ import { query, hit, cloneTemplate, newId } from './dom.js';
 /** @typedef {import('../state/actions.js').Register} Register */
 /** @typedef {import('../core/types.js').Triangle} Triangle */
 /** @typedef {import('../core/types.js').StoredValue} StoredValue */
+/** @typedef {import('./name-register.js').NameRegister} NameRegister */
 /** @typedef {import('../core/triangle-entry.js').BoxKey} BoxKey */
 /** @typedef {import('../core/triangle-entry.js').BoxState} BoxState */
 /** @template T @typedef {import('../core/types.js').Result<T>} Result */
@@ -125,8 +126,9 @@ function toward(from, to, length) {
  * @param {AppStore} store
  * @param {HTMLElement} root the Triangle view
  * @param {() => void} onSend called after "Send to calculator" has inserted the value
+ * @param {NameRegister} nameRegister the register name box a long press on "Save to register" opens
  */
-export function mountTriangle(store, root, onSend) {
+export function mountTriangle(store, root, onSend, nameRegister) {
   const { dispatch, getState } = store;
   const msg = query('#tri-msg', HTMLElement, root);
   const hint = query('#tri-hint', HTMLElement, root);
@@ -251,6 +253,14 @@ export function mountTriangle(store, root, onSend) {
     delete input.dataset.solved;
     const field = FIELDS.general.find((f) => f.key === input.dataset.field);
     if (field && input.closest('#tri-general')) input.setAttribute('aria-label', field.label);
+  };
+
+  /** @param {HTMLInputElement} input a box to empty: its text, any exact value a register gave it, and the solver's mark */
+  const empty = (input) => {
+    input.value = '';
+    delete input.dataset.exact;
+    delete input.dataset.exactText;
+    takeOver(input);
   };
 
   /** @param {string} text */
@@ -576,9 +586,7 @@ export function mountTriangle(store, root, onSend) {
     const input = inputOf(mode, key);
     const field = FIELDS[mode].find((f) => f.key === key);
     if (btn.dataset.a === 'clear') {
-      input.value = '';
-      takeOver(input);
-      input.focus();
+      for (const box of mode === 'general' ? BOX_KEYS.map((k) => inputOf('general', k)) : [input]) empty(box);
       update();
     } else if (btn.dataset.a === 'reg' && field) {
       target = { input, field };
@@ -615,6 +623,17 @@ export function mountTriangle(store, root, onSend) {
       dispatch({ type: 'registers/add', id: newId(), label: row.label, value: row.value });
       note.textContent = `Saved ${row.label} to the registers.`;
     }
+  });
+  nameRegister.watch(list, '[data-a="save"]', (pressed) => {
+    const row = rows[Number(pressed.closest('li')?.dataset.i)];
+    if (!row) return null;
+    return {
+      value: row.value,
+      label: row.label,
+      onSaved: (label) => {
+        note.textContent = label ? `Saved ${label} to the registers.` : 'Saved to the registers.';
+      },
+    };
   });
 
   store.subscribe((s, prev) => {

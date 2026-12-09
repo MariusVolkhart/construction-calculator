@@ -134,13 +134,14 @@ export function displayQuantity(state) {
 }
 
 /**
- * The calculation shown above the current entry: the newest history entry while the entry is
- * uncommitted. Right after `=` it is null, because the result on the display is that calculation.
+ * The calculations the ribbon shows above the current entry, oldest first. Right after `=` the newest
+ * entry is left out, because the result on the display is that calculation.
  * @param {State} state
- * @returns {import('./actions.js').HistoryEntry | null}
+ * @returns {readonly import('./actions.js').HistoryEntry[]}
  */
-export function lastCalculation(state) {
-  return state.calc.committed ? null : (state.history[0] ?? null);
+export function ribbonEntries(state) {
+  const shown = state.calc.committed ? state.history.slice(1) : state.history;
+  return shown.toReversed();
 }
 
 /**

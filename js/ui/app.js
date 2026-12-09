@@ -1,6 +1,6 @@
 // @ts-check
-// Entry point: load storage, create the store, mount the views, place the history and registers lists
-// for the current layout, wire the tab bar, sheet and dialogs.
+// Entry point: load storage, create the store, mount the views, place the registers list for the
+// current layout, wire the tab bar, sheet and dialogs.
 
 import { createStore } from '../state/store.js';
 import { reduce, initialState } from '../state/reducer.js';
@@ -12,6 +12,7 @@ import { mountDisplay } from './display.js';
 import { mountHistory } from './history.js';
 import { mountRegisters } from './registers.js';
 import { mountRecall } from './recall.js';
+import { mountNameRegister } from './name-register.js';
 import { mountConvert } from './convert.js';
 import { mountTriangle } from './triangle-view.js';
 import { mountSettings } from './settings.js';
@@ -26,10 +27,7 @@ store.subscribe(createPersister(storage, store.getState()));
 const wide = matchMedia(WIDE);
 const panel = query('#panel', HTMLElement);
 const sheet = query('#sheet', HTMLDialogElement);
-const pad = query('.pad', HTMLElement);
-const historySection = query('.history', HTMLElement);
 const registersSection = query('.registers', HTMLElement);
-const registersSegment = query('input[name="tab"][value="registers"]', HTMLInputElement);
 const calculatorTab = query('input[name="view"][value="calc"]', HTMLInputElement);
 
 /** Selects the Calculator tab (after "Use in calculator" or the triangle's send). */
@@ -38,21 +36,12 @@ const showCalculator = () => {
 };
 
 /**
- * Narrow: the history goes into the tape and the registers into the sheet. Wide: both are in the sidebar.
- * The nodes move, so each list exists once and keeps its state.
+ * Narrow: the registers go into the sheet. Wide: they are in the sidebar. The node moves, so the list
+ * exists once and keeps its state.
  */
 function placeLists() {
-  if (wide.matches) {
-    panel.append(historySection, registersSection);
-  } else {
-    query('#tape', HTMLElement).append(historySection);
-    query('.surface', HTMLElement, sheet).append(registersSection);
-  }
-}
-
-/** Collapses the open tape (narrow layout only; the wide sidebar never closes). */
-function collapseTape() {
-  if (!wide.matches) pad.scrollIntoView({ block: 'end' });
+  if (wide.matches) panel.append(registersSection);
+  else query('.surface', HTMLElement, sheet).append(registersSection);
 }
 
 /** Closes the registers sheet after a register was inserted. */
@@ -60,10 +49,9 @@ function closeRegisters() {
   if (sheet.open) sheet.close();
 }
 
-/** Long-press on RCL: the registers sheet when narrow, the sidebar's Registers segment when wide. */
+/** Long-press on RCL: the registers sheet when narrow; the sidebar already shows them when wide. */
 function openRegisters() {
-  if (wide.matches) registersSegment.checked = true;
-  else openSheet(sheet);
+  if (!wide.matches) openSheet(sheet);
 }
 
 placeLists();
@@ -72,14 +60,16 @@ wide.addEventListener('change', () => {
   placeLists();
 });
 
+const nameRegister = mountNameRegister(store);
+// The ribbon renders before the display scrolls to its bottom line.
+mountHistory(store, query('#history-list', HTMLOListElement));
 mountDisplay(store, query('.display', HTMLElement));
-mountKeypad(store, query('.calc', HTMLElement));
+mountKeypad(store, query('.calc', HTMLElement), nameRegister);
 mountKeyboard(store);
-mountHistory(store, historySection, collapseTape);
 mountRegisters(store, registersSection, closeRegisters);
 mountRecall(store, query('#rcl', HTMLButtonElement), openRegisters);
-mountConvert(store, query('#view-convert', HTMLElement), showCalculator);
-mountTriangle(store, query('#view-triangle', HTMLElement), showCalculator);
+mountConvert(store, query('#view-convert', HTMLElement), showCalculator, nameRegister);
+mountTriangle(store, query('#view-triangle', HTMLElement), showCalculator, nameRegister);
 mountSettings(store, query('#view-settings', HTMLElement));
 
 /**

@@ -41,15 +41,15 @@ describe('index.html dialogs', () => {
     assert.deepEqual(ids, ['sheet']);
   });
 
-  it('has the three alert dialogs: import, clear history and clear registers', () => {
+  it('has the four alert dialogs: import, clear history, clear registers and the register name box', () => {
     const ids = [...html.matchAll(/<dialog id="([^"]+)" class="alert"/g)].map((m) => m[1]);
-    assert.deepEqual(ids, ['import-dialog', 'clear-dialog', 'clear-registers-dialog']);
+    assert.deepEqual(ids, ['import-dialog', 'clear-dialog', 'clear-registers-dialog', 'name-dialog']);
   });
 
-  it('has the entry menu as a fifth dialog and no other', () => {
+  it('has the entry menu as a sixth dialog and no other', () => {
     const ids = [...html.matchAll(/<dialog id="([^"]+)" class="menu"/g)].map((m) => m[1]);
     assert.deepEqual(ids, ['entry-menu']);
-    assert.equal([...html.matchAll(/<dialog\b/g)].length, 5);
+    assert.equal([...html.matchAll(/<dialog\b/g)].length, 6);
   });
 
   describe('#sheet', () => {

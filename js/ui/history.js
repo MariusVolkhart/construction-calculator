@@ -1,7 +1,9 @@
 // @ts-check
-// History (tape): tap inserts the result; long-press, right-click or the "..." button opens the
-// menu (copy, save to register, delete); swiping a row (CSS scroll-snap) reveals Delete.
+// The ribbon of past calculations above the current entry, oldest first: tap a line to insert its
+// result; long-press (while the finger is down) or right-click opens the menu (copy, save to register,
+// delete). The menu is a modal dialog, so its placement does not depend on the line.
 
+import { ribbonEntries } from '../state/reducer.js';
 import { query, hit, cloneTemplate, newId } from './dom.js';
 import { createClickSwallow, watchLongPress } from './longpress.js';
 
@@ -10,15 +12,11 @@ import { createClickSwallow, watchLongPress } from './longpress.js';
 
 /**
  * @param {AppStore} store
- * @param {HTMLElement} section the history section, wherever it currently sits (tape or sidebar)
- * @param {() => void} onInsert runs after a tap inserted an entry's result, so a narrow layout can collapse the tape
+ * @param {HTMLOListElement} list the ribbon
  */
-export function mountHistory(store, section, onInsert) {
+export function mountHistory(store, list) {
   const { dispatch, getState } = store;
-  const list = query('#history-list', HTMLUListElement, section);
   const menu = query('#entry-menu', HTMLDialogElement);
-  const clearDialog = query('#clear-dialog', HTMLDialogElement);
-  const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 
   /** @param {HistoryEntry} e */
   const row = (e) => {
@@ -26,14 +24,11 @@ export function mountHistory(store, section, onInsert) {
     li.dataset.id = e.id;
     query('.what', HTMLElement, li).textContent = e.expression;
     query('.res', HTMLElement, li).textContent = e.resultText;
-    const time = query('time', HTMLTimeElement, li);
-    time.dateTime = new Date(e.timestamp).toISOString();
-    time.textContent = when.format(e.timestamp);
     return li;
   };
-  list.replaceChildren(...getState().history.map(row));
+  list.replaceChildren(...ribbonEntries(getState()).map(row));
   store.subscribe((s, prev) => {
-    if (s.history !== prev.history) list.replaceChildren(...s.history.map(row));
+    if (s.history !== prev.history || s.calc.committed !== prev.calc.committed) list.replaceChildren(...ribbonEntries(s).map(row));
   });
 
   /** @param {string | undefined} id */
@@ -52,7 +47,7 @@ export function mountHistory(store, section, onInsert) {
 
   const swallow = createClickSwallow();
   let pressedId = '';
-  watchLongPress(list, '.entry', () => {
+  watchLongPress(list, '[data-a="insert"]', () => {
     openMenu(pressedId);
     swallow.arm();
   });
@@ -64,14 +59,8 @@ export function mountHistory(store, section, onInsert) {
     openMenu(hit(e, 'li')?.dataset.id);
   });
   list.addEventListener('click', (e) => {
-    const btn = hit(e, '[data-a]');
     const id = hit(e, 'li')?.dataset.id;
-    if (!btn || !id) return;
-    if (btn.dataset.a === 'insert') {
-      dispatch({ type: 'calc/insertHistory', id });
-      onInsert();
-    } else if (btn.dataset.a === 'more') openMenu(id);
-    else if (btn.dataset.a === 'del') dispatch({ type: 'history/delete', id });
+    if (hit(e, '[data-a="insert"]') && id) dispatch({ type: 'calc/insertHistory', id });
   });
 
   menu.addEventListener('click', (e) => {
@@ -85,13 +74,5 @@ export function mountHistory(store, section, onInsert) {
       const value = /** @type {const} */ ({ kind: 'quantity', q: entry.result, format: entry.format });
       dispatch({ type: 'registers/add', id: newId(), label: '', value });
     } else if (action === 'del') dispatch({ type: 'history/delete', id });
-  });
-
-  query('[data-a="clear"]', HTMLElement, section).addEventListener('click', () => {
-    clearDialog.returnValue = '';
-    clearDialog.showModal();
-  });
-  clearDialog.addEventListener('close', () => {
-    if (clearDialog.returnValue === 'clear') dispatch({ type: 'history/clear' });
   });
 }

@@ -56,6 +56,10 @@ describe('service worker precache list', () => {
     assert.equal(new Set(listed).size, listed.length, 'ASSETS has duplicates');
   });
 
+  it('lists the register name box module', () => {
+    assert.ok(swAssets().includes('./js/ui/name-register.js'));
+  });
+
   it('lists only paths that exist', () => {
     for (const asset of swAssets()) {
       assert.ok(asset === './' || existsSync(join(root, asset)), `${asset} does not exist`);
@@ -67,8 +71,8 @@ describe('service worker precache list', () => {
     assert.match(source, /const CACHE = 'cc-v\d+';/);
   });
 
-  it('is cc-v5, so clients drop the previous files', () => {
-    assert.match(readFileSync(join(root, 'sw.js'), 'utf8'), /const CACHE = 'cc-v5';/);
+  it('is cc-v6, so clients drop the previous files', () => {
+    assert.match(readFileSync(join(root, 'sw.js'), 'utf8'), /const CACHE = 'cc-v6';/);
   });
 
   it('fetches every precached asset past the HTTP cache, which the host lets hold files for 10 minutes', () => {

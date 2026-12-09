@@ -66,8 +66,9 @@ export function createLongPress(timers = DEFAULT_TIMERS, onFire = () => {}) {
 
 /**
  * Drops the click that ends a long press: while armed, the next click on `target` is stopped before
- * it reaches any handler and its default action is prevented. A pointerdown disarms it, because a
- * long press can end without a click and the next press must not lose its own click.
+ * it reaches any handler and its default action is prevented. A pointerdown or a keydown disarms it,
+ * because a long press can end without a click: the next press must not lose its own click, and Enter
+ * typed in a box the long press opened must not lose its implicit-submit click.
  * @param {EventTarget} [target] the document by default; tests pass their own
  * @returns {ClickSwallow}
  */
@@ -83,7 +84,7 @@ export function createClickSwallow(target = document) {
     },
     { capture: true },
   );
-  target.addEventListener('pointerdown', () => (armed = false), { capture: true });
+  for (const type of ['pointerdown', 'keydown']) target.addEventListener(type, () => (armed = false), { capture: true });
   return {
     arm() {
       armed = true;

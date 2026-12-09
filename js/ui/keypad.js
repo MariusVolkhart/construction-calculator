@@ -1,12 +1,18 @@
 // @ts-check
 // Keypad: pointerdown on a key dispatches immediately (no click delay). `click` with detail 0 covers
-// activation by keyboard or VoiceOver, which sends no pointer event. The result (format cycle) is the
-// exception: it acts on click, so a drag that starts on it scrolls the tape instead of cycling.
+// activation by keyboard or VoiceOver, which sends no pointer event. The result (format cycle) and STO
+// are the exceptions: they act on click. A drag that starts on the result scrolls the ribbon instead of
+// cycling, and a long press on STO opens the register name box before anything has been stored.
 
-import { hit, newId } from './dom.js';
+import { currentValue } from '../state/reducer.js';
+import { hit, newId, query } from './dom.js';
 
 /** @typedef {import('../state/actions.js').AppStore} AppStore */
 /** @typedef {import('../core/types.js').Token} Token */
+/** @typedef {import('./name-register.js').NameRegister} NameRegister */
+
+/** Keys that act on click, not on pointerdown. */
+const ON_CLICK = new Set(['fmt', 'sto']);
 
 /** @type {Record<string, Token>} */
 const INPUT = {
@@ -58,8 +64,9 @@ export function pressKey(store, k) {
 /**
  * @param {AppStore} store
  * @param {HTMLElement} root element containing every `[data-k]` control (keys, result)
+ * @param {NameRegister} nameRegister the register name box a long press on STO opens
  */
-export function mountKeypad(store, root) {
+export function mountKeypad(store, root, nameRegister) {
   /** @param {Event} e */
   const press = (e) => {
     const key = hit(e, '[data-k]');
@@ -68,11 +75,18 @@ export function mountKeypad(store, root) {
   root.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0) return;
     const key = hit(e, '[data-k]');
-    if (!key || key.dataset.k === 'fmt') return;
+    if (!key || ON_CLICK.has(key.dataset.k ?? '')) return;
     e.preventDefault();
     press(e);
   });
   root.addEventListener('click', (e) => {
-    if (e.detail === 0 || hit(e, '[data-k]')?.dataset.k === 'fmt') press(e);
+    if (e.detail === 0 || ON_CLICK.has(hit(e, '[data-k]')?.dataset.k ?? '')) press(e);
+  });
+
+  nameRegister.watch(query('[data-k="sto"]', HTMLButtonElement, root), undefined, () => {
+    const value = currentValue(store.getState());
+    if (value) return { value, label: '' };
+    store.dispatch({ type: 'calc/store', id: newId() });
+    return null;
   });
 }

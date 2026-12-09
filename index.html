@@ -26,10 +26,12 @@
   <main class="calc">
     <div class="pad">
       <section class="display" data-state="empty" aria-label="Display">
-        <p id="last" class="last"></p>
-        <div class="expr-box"><p id="expr"></p></div>
-        <button type="button" class="result" data-k="fmt"><span id="res">0</span><small id="err"></small><span class="sr-only">, tap to change display format</span></button>
-        <p id="msg" role="alert"></p>
+        <div class="paper">
+          <ol id="history-list" class="ribbon"></ol>
+          <div class="expr-box"><p id="expr"></p></div>
+          <button type="button" class="result" data-k="fmt"><span id="res">0</span><small id="err"></small><span class="sr-only">, tap to change display format</span></button>
+          <p id="msg" role="alert"></p>
+        </div>
       </section>
       <div class="keypad" role="group" aria-label="Keypad">
         <button type="button" class="fn" data-k="swap" aria-label="Switch display format">a⇄b</button>
@@ -63,7 +65,6 @@
         <button type="button" class="fn" data-k="neg" aria-label="Toggle sign">±</button>
       </div>
     </div>
-    <div id="tape" class="tape"></div>
   </main>
   <section id="view-convert" class="view" aria-label="Convert units">
     <div class="pane convert">
@@ -75,6 +76,8 @@
       <output id="cv-result" class="answer" for="cv-value cv-from cv-to"></output>
       <p id="cv-msg" class="problem" role="alert"></p>
       <button type="button" id="cv-send" class="action" disabled>Use in calculator</button>
+      <button type="button" id="cv-save" class="action" disabled>Save to register</button>
+      <p id="cv-note" class="hint" role="status"></p>
     </div>
   </section>
   <section id="view-triangle" class="view" aria-label="Triangle solver">
@@ -99,7 +102,7 @@
         <input type="text" data-field="C" aria-label="Angle C" placeholder="angle" inputmode="decimal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
         <div class="actions">
           <button type="button" data-a="reg" aria-label="Fill the selected box from a register">Register</button>
-          <button type="button" data-a="clear" aria-label="Clear the selected box">Clear</button>
+          <button type="button" data-a="clear" aria-label="Clear all boxes">Clear</button>
         </div>
       </fieldset>
       <fieldset id="tri-right" class="fields"><legend class="sr-only">Right triangle: enter 2 values</legend></fieldset>
@@ -145,21 +148,18 @@
         <legend>Data</legend>
         <button type="button" id="st-export" class="action">Export settings, history and registers</button>
         <button type="button" id="st-import" class="action">Import from a file</button>
+        <button type="button" id="st-clear-history" class="action danger">Clear history</button>
         <input id="st-file" type="file" accept=".json,application/json" hidden aria-label="Choose an export file">
         <p id="st-msg" class="hint" role="status"></p>
       </fieldset>
+      <fieldset class="share">
+        <legend>Calculator link</legend>
+        <svg class="qr" role="img" aria-label="QR code for https://mariusvolkhart.github.io/construction-calculator/" viewBox="0 0 41 41" shape-rendering="crispEdges"><rect width="41" height="41" fill="#fff"/><path fill="#000" d="M4 4h7v1h-7zM12 4h2v1h-2zM23 4h2v1h-2zM26 4h2v1h-2zM30 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM16 5h1v1h-1zM18 5h1v1h-1zM21 5h1v1h-1zM24 5h5v1h-5zM30 5h1v1h-1zM36 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM14 6h1v1h-1zM17 6h4v1h-4zM22 6h1v1h-1zM26 6h1v1h-1zM28 6h1v1h-1zM30 6h1v1h-1zM32 6h3v1h-3zM36 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM12 7h1v1h-1zM14 7h1v1h-1zM16 7h1v1h-1zM19 7h1v1h-1zM21 7h1v1h-1zM28 7h1v1h-1zM30 7h1v1h-1zM32 7h3v1h-3zM36 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM13 8h2v1h-2zM17 8h1v1h-1zM20 8h4v1h-4zM28 8h1v1h-1zM30 8h1v1h-1zM32 8h3v1h-3zM36 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM13 9h3v1h-3zM18 9h3v1h-3zM22 9h2v1h-2zM25 9h2v1h-2zM28 9h1v1h-1zM30 9h1v1h-1zM36 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h1v1h-1zM28 10h1v1h-1zM30 10h7v1h-7zM12 11h1v1h-1zM15 11h2v1h-2zM18 11h4v1h-4zM26 11h1v1h-1zM28 11h1v1h-1zM4 12h1v1h-1zM6 12h2v1h-2zM9 12h3v1h-3zM16 12h1v1h-1zM18 12h4v1h-4zM24 12h2v1h-2zM27 12h2v1h-2zM30 12h1v1h-1zM33 12h1v1h-1zM35 12h2v1h-2zM7 13h2v1h-2zM14 13h1v1h-1zM17 13h1v1h-1zM20 13h1v1h-1zM22 13h3v1h-3zM26 13h2v1h-2zM30 13h2v1h-2zM33 13h2v1h-2zM36 13h1v1h-1zM4 14h4v1h-4zM9 14h3v1h-3zM13 14h1v1h-1zM15 14h3v1h-3zM20 14h3v1h-3zM26 14h3v1h-3zM30 14h4v1h-4zM35 14h2v1h-2zM4 15h1v1h-1zM6 15h2v1h-2zM9 15h1v1h-1zM12 15h1v1h-1zM14 15h2v1h-2zM23 15h1v1h-1zM29 15h3v1h-3zM33 15h1v1h-1zM36 15h1v1h-1zM5 16h1v1h-1zM8 16h1v1h-1zM10 16h1v1h-1zM12 16h1v1h-1zM15 16h2v1h-2zM18 16h4v1h-4zM26 16h4v1h-4zM32 16h2v1h-2zM35 16h2v1h-2zM4 17h1v1h-1zM7 17h3v1h-3zM13 17h1v1h-1zM16 17h1v1h-1zM18 17h1v1h-1zM23 17h1v1h-1zM28 17h2v1h-2zM31 17h1v1h-1zM33 17h1v1h-1zM35 17h1v1h-1zM4 18h1v1h-1zM8 18h1v1h-1zM10 18h1v1h-1zM12 18h1v1h-1zM14 18h2v1h-2zM18 18h1v1h-1zM21 18h5v1h-5zM28 18h1v1h-1zM30 18h1v1h-1zM32 18h3v1h-3zM6 19h1v1h-1zM8 19h2v1h-2zM13 19h2v1h-2zM17 19h1v1h-1zM19 19h1v1h-1zM22 19h1v1h-1zM24 19h2v1h-2zM28 19h3v1h-3zM33 19h2v1h-2zM4 20h2v1h-2zM7 20h6v1h-6zM14 20h1v1h-1zM16 20h2v1h-2zM20 20h1v1h-1zM22 20h1v1h-1zM24 20h3v1h-3zM29 20h2v1h-2zM32 20h3v1h-3zM5 21h1v1h-1zM9 21h1v1h-1zM12 21h1v1h-1zM14 21h1v1h-1zM16 21h4v1h-4zM21 21h1v1h-1zM24 21h1v1h-1zM26 21h5v1h-5zM32 21h2v1h-2zM35 21h2v1h-2zM4 22h1v1h-1zM6 22h8v1h-8zM17 22h3v1h-3zM21 22h1v1h-1zM28 22h2v1h-2zM31 22h2v1h-2zM34 22h1v1h-1zM4 23h1v1h-1zM6 23h2v1h-2zM11 23h4v1h-4zM17 23h2v1h-2zM21 23h2v1h-2zM24 23h1v1h-1zM26 23h1v1h-1zM29 23h2v1h-2zM32 23h1v1h-1zM35 23h1v1h-1zM4 24h1v1h-1zM7 24h1v1h-1zM9 24h3v1h-3zM13 24h2v1h-2zM16 24h1v1h-1zM19 24h4v1h-4zM24 24h2v1h-2zM31 24h1v1h-1zM33 24h2v1h-2zM36 24h1v1h-1zM4 25h3v1h-3zM9 25h1v1h-1zM11 25h3v1h-3zM16 25h2v1h-2zM19 25h2v1h-2zM23 25h2v1h-2zM27 25h1v1h-1zM30 25h1v1h-1zM33 25h1v1h-1zM36 25h1v1h-1zM10 26h1v1h-1zM12 26h2v1h-2zM15 26h2v1h-2zM18 26h2v1h-2zM22 26h1v1h-1zM25 26h3v1h-3zM29 26h1v1h-1zM31 26h2v1h-2zM34 26h3v1h-3zM5 27h2v1h-2zM8 27h2v1h-2zM11 27h1v1h-1zM14 27h1v1h-1zM17 27h1v1h-1zM19 27h1v1h-1zM22 27h1v1h-1zM28 27h1v1h-1zM32 27h2v1h-2zM4 28h1v1h-1zM6 28h5v1h-5zM14 28h3v1h-3zM21 28h1v1h-1zM26 28h1v1h-1zM28 28h5v1h-5zM36 28h1v1h-1zM12 29h1v1h-1zM14 29h8v1h-8zM23 29h1v1h-1zM28 29h1v1h-1zM32 29h2v1h-2zM4 30h7v1h-7zM12 30h1v1h-1zM14 30h1v1h-1zM18 30h1v1h-1zM20 30h2v1h-2zM23 30h2v1h-2zM26 30h3v1h-3zM30 30h1v1h-1zM32 30h1v1h-1zM4 31h1v1h-1zM10 31h1v1h-1zM12 31h1v1h-1zM15 31h1v1h-1zM17 31h1v1h-1zM19 31h2v1h-2zM22 31h2v1h-2zM25 31h4v1h-4zM32 31h4v1h-4zM4 32h1v1h-1zM6 32h3v1h-3zM10 32h1v1h-1zM14 32h2v1h-2zM17 32h1v1h-1zM23 32h10v1h-10zM34 32h1v1h-1zM4 33h1v1h-1zM6 33h3v1h-3zM10 33h1v1h-1zM12 33h2v1h-2zM16 33h2v1h-2zM20 33h2v1h-2zM24 33h4v1h-4zM31 33h1v1h-1zM33 33h2v1h-2zM36 33h1v1h-1zM4 34h1v1h-1zM6 34h3v1h-3zM10 34h1v1h-1zM12 34h1v1h-1zM16 34h5v1h-5zM22 34h1v1h-1zM25 34h2v1h-2zM28 34h1v1h-1zM30 34h2v1h-2zM4 35h1v1h-1zM10 35h1v1h-1zM13 35h1v1h-1zM18 35h5v1h-5zM28 35h1v1h-1zM30 35h3v1h-3zM36 35h1v1h-1zM4 36h7v1h-7zM12 36h2v1h-2zM16 36h1v1h-1zM19 36h1v1h-1zM21 36h2v1h-2zM25 36h1v1h-1zM27 36h1v1h-1zM30 36h1v1h-1zM32 36h3v1h-3z"/></svg>
+        <p class="hint">https://mariusvolkhart.github.io/construction-calculator/</p>
+      </fieldset>
     </div>
   </section>
-  <aside id="panel" class="panel" aria-label="History and registers">
-    <div class="tabs" role="radiogroup" aria-label="Show">
-      <label><input type="radio" name="tab" value="history" class="sr-only" checked>History</label>
-      <label><input type="radio" name="tab" value="registers" class="sr-only">Registers</label>
-    </div>
-    <section class="history" aria-label="History">
-      <div class="bar"><button type="button" data-a="clear">Clear all</button></div>
-      <ul id="history-list" class="list"></ul>
-      <p class="empty">No calculations yet.</p>
-    </section>
+  <aside id="panel" class="panel" aria-label="Registers">
     <section class="registers" aria-label="Registers">
       <div class="navbar">
         <button type="button" class="danger" data-a="clear">Clear</button>
@@ -211,6 +211,14 @@
     <button value="clear" class="danger">Clear</button>
   </form>
 </dialog>
+<dialog id="name-dialog" class="alert" aria-labelledby="name-title">
+  <form method="dialog">
+    <p id="name-title">Name this register</p>
+    <input type="text" maxlength="40" placeholder="Name (optional)" aria-label="Register name" autocomplete="off" enterkeyhint="done" autofocus>
+    <button type="button" data-a="cancel">Cancel</button>
+    <button value="save">Save</button>
+  </form>
+</dialog>
 
 <template id="tri-field">
   <div class="field">
@@ -227,13 +235,7 @@
   </li>
 </template>
 <template id="history-row">
-  <li class="swipe">
-    <div class="front">
-      <button type="button" class="entry" data-a="insert"><span class="what"></span><b class="res"></b><time></time></button>
-      <button type="button" class="more" data-a="more" aria-label="More actions">…</button>
-    </div>
-    <button type="button" class="del" data-a="del" aria-label="Delete entry">Delete</button>
-  </li>
+  <li><button type="button" data-a="insert"><span class="what"></span><b class="res"></b></button></li>
 </template>
 <template id="register-row">
   <li class="swipe reg">

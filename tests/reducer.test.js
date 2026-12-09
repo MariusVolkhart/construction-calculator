@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { reduce, initialState, valueText, DEFAULT_SETTINGS, lastCalculation, lastRegister, displayQuantity } from '../js/state/reducer.js';
+import { reduce, initialState, valueText, DEFAULT_SETTINGS, ribbonEntries, lastRegister, displayQuantity } from '../js/state/reducer.js';
 import { textToTokens, tokensToText } from '../js/core/tokens.js';
 import { formatQuantity } from '../js/core/format.js';
 import { must, value } from './helpers.js';
@@ -632,32 +632,59 @@ describe('a⇄b format cycle', () => {
   });
 });
 
-describe('the last-calculation line', () => {
-  it('is nothing before any calculation', () => {
-    assert.equal(lastCalculation(fresh()), null);
+describe('ribbonEntries: the calculations shown above the current entry', () => {
+  it('is empty before any calculation', () => {
+    assert.deepEqual(ribbonEntries(fresh()), []);
   });
 
-  it('is nothing right after =, so the same calculation never shows twice', () => {
+  it('leaves out the calculation just evaluated, so it never shows twice', () => {
     const done = send(type(fresh(), '1 + 1'), EQ);
-    assert.equal(lastCalculation(done), null);
+    assert.deepEqual(ribbonEntries(done), []);
   });
 
-  it('is the newest history entry while the next entry is uncommitted', () => {
+  it('lists history oldest first, the newest last', () => {
     let s = send(type(fresh(), '1 + 1'), EQ);
-    s = type(s, '7');
-    assert.equal(lastCalculation(s)?.id, 'h1');
-    s = send(s, { type: 'calc/evaluate', id: 'h2', timestamp: 2 });
-    assert.equal(lastCalculation(s), null);
-    s = send(s, { type: 'calc/clear' });
-    assert.equal(lastCalculation(s)?.id, 'h2');
-    assert.equal(lastCalculation(s)?.expression, '7');
+    s = send(type(s, '7'), { type: 'calc/evaluate', id: 'h2', timestamp: 2 });
+    s = type(send(s, { type: 'calc/clear' }), '9');
+    assert.deepEqual(
+      ribbonEntries(s).map((e) => e.id),
+      ['h1', 'h2'],
+    );
+    assert.equal(ribbonEntries(s).at(-1)?.expression, '7');
   });
 
-  it('after an operator continues from the result it is hidden again only at the next =', () => {
+  it('holds back only the newest entry while the result on the display is that calculation', () => {
+    let s = send(type(fresh(), '1 + 1'), EQ);
+    s = send(type(s, '7'), { type: 'calc/evaluate', id: 'h2', timestamp: 2 });
+    assert.equal(s.calc.committed, true);
+    assert.deepEqual(
+      ribbonEntries(s).map((e) => e.id),
+      ['h1'],
+    );
+    s = send(s, { type: 'calc/clear' });
+    assert.deepEqual(
+      ribbonEntries(s).map((e) => e.id),
+      ['h1', 'h2'],
+    );
+  });
+
+  it('after an operator continues from the result, shows the entry again until the next =', () => {
     const done = send(type(fresh(), '1 + 1'), EQ);
     const cont = type(done, ' + 1');
     assert.equal(cont.calc.committed, false);
-    assert.equal(lastCalculation(cont)?.id, 'h1');
+    assert.deepEqual(
+      ribbonEntries(cont).map((e) => e.id),
+      ['h1'],
+    );
+  });
+
+  it('does not reorder or change the stored history, which stays newest first', () => {
+    let s = send(type(fresh(), '1 + 1'), EQ);
+    s = send(type(s, '7'), { type: 'calc/evaluate', id: 'h2', timestamp: 2 });
+    const before = s.history.map((e) => e.id);
+    ribbonEntries(s);
+    assert.deepEqual(s.history.map((e) => e.id), before);
+    assert.deepEqual(before, ['h2', 'h1']);
   });
 });
 

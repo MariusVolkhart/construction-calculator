@@ -34,31 +34,39 @@ function jsFiles(dir) {
 
 describe('index.html calculator structure', () => {
   const calc = html.slice(at('<main class="calc">'), at('</main>'));
+  const displayHtml = /<section class="display"[^>]*>([\s\S]*?)<\/section>/.exec(calc)?.[1] ?? assert.fail('the display section exists');
 
-  it('has the pad first and the tape second inside main.calc, so column-reverse puts the tape above', () => {
+  it('has the pad alone in main.calc: the pull-down tape is gone', () => {
     assert.ok(calc.indexOf('class="pad"') >= 0, 'pad');
-    assert.ok(calc.indexOf('id="tape"') > calc.indexOf('class="pad"'), 'tape after pad');
+    for (const gone of ['id="tape"', 'class="tape"', 'id="last"', 'class="last"']) assert.ok(!html.includes(gone), gone);
   });
 
   it('keeps the display and keypad in the pad, in that order, with no row between them', () => {
-    const pad = calc.slice(calc.indexOf('class="pad"'), calc.indexOf('id="tape"'));
+    const pad = calc.slice(calc.indexOf('class="pad"'));
     const order = ['class="display"', 'class="keypad"'].map((s) => pad.indexOf(s));
     assert.ok(order.every((i) => i >= 0), 'both are in the pad');
     assert.deepEqual([...order].sort((a, b) => a - b), order);
     assert.match(pad, /<\/section>\s*<div class="keypad"/, 'nothing between the display and the keypad');
   });
 
-  it('has a last-calculation line above the expression, empty at load', () => {
-    const display = calc.slice(calc.indexOf('class="display"'), calc.indexOf('class="keypad"'));
-    assert.match(display, /<p id="last" class="last"><\/p>/);
-    assert.ok(display.indexOf('id="last"') < display.indexOf('id="expr"'));
+  it('has exactly one wrapper in the display, holding the ribbon, the expression, the result and the message in that order', () => {
+    const wrapper = /^\s*<div class="paper">([\s\S]*)<\/div>\s*$/.exec(displayHtml) ?? assert.fail('the display is one wrapper div');
+    const order = ['<ol id="history-list"', 'class="expr-box"', 'class="result"', 'id="msg"'].map((t) => wrapper[1].indexOf(t));
+    assert.ok(order.every((i) => i >= 0), 'all four are in the wrapper');
+    assert.deepEqual([...order].sort((a, b) => a - b), order);
   });
 
-  it('starts with the history and registers lists in the sidebar panel', () => {
+  it('has an empty ribbon at load', () => {
+    assert.match(displayHtml, /<ol id="history-list" class="ribbon"><\/ol>/);
+  });
+
+  it('has a sidebar panel that holds only the registers', () => {
     const panel = html.slice(at('<aside id="panel"'), at('</aside>'));
-    assert.ok(panel.includes('class="history"'));
     assert.ok(panel.includes('class="registers"'));
-    assert.ok(!calc.includes('class="history"'));
+    assert.ok(!panel.includes('class="history"'));
+    assert.ok(!panel.includes('name="tab"'), 'no History | Registers switch');
+    assert.ok(!html.includes('No calculations yet'));
+    assert.ok(!calc.includes('class="registers"'));
   });
 
   it('has the RCL key reading "RCL" and disabled at load, named "Recall", with no data-k (it acts on click)', () => {
@@ -99,20 +107,29 @@ describe('index.html entry menu and registers', () => {
   });
 });
 
-describe('tape and list CSS', () => {
-  it('makes main.calc a column-reverse scroll-snap scroller', () => {
-    assert.match(layout, /flex-direction:\s*column-reverse/);
-    assert.match(layout, /scroll-snap-type:\s*y mandatory/);
+describe('ribbon and list CSS', () => {
+  const calcRule = /\n  \.calc \{([^]*?)\n  \}\n/.exec(layout)?.[1] ?? assert.fail('a .calc rule in layout.css');
+  const displayRule = /\n  \.display \{([^]*?)\n  \}\n/.exec(components)?.[1] ?? assert.fail('a .display rule in components.css');
+
+  it('stops main.calc being a scroller: no snap, reverse column, overflow, tape height or smooth scroll', () => {
+    for (const gone of ['column-reverse', 'scroll-snap-type', 'overflow-y', '--tape-h', 'scroll-behavior']) {
+      assert.ok(!calcRule.includes(gone), `.calc has ${gone}`);
+    }
+    assert.ok(!/--tape-h|\.tape\b|scroll-snap-align/.test(layout), 'no tape rule or snap target is left in layout.css');
+    assert.ok(!layout.includes('scroll-behavior'));
   });
 
-  it('derives the tape height from the keypad height and the pad gap and end padding, nothing else', () => {
-    assert.match(layout, /--tape-h:\s*calc\(var\(--keypad-h\) \+ var\(--pad-gap\) \+ var\(--pad-end\)\);/);
-    assert.match(layout, /height:\s*var\(--keypad-h\)/);
-    assert.match(layout, /height:\s*var\(--tape-h\)/);
+  it('makes the display the one vertical scroller, a column-reverse flex box so the rest position is the bottom', () => {
+    assert.match(displayRule, /overflow-y:\s*auto;/);
+    assert.match(displayRule, /flex-direction:\s*column-reverse;/);
+    assert.ok(!/justify-content/.test(displayRule), 'no justify-content: the single wrapper rests at the bottom by construction');
+    assert.match(displayRule, /scrollbar-width:\s*none;/);
+    assert.match(displayRule, /overscroll-behavior:\s*contain;/);
   });
 
-  it('leaves the keypad height declaration and the keypad rule unchanged', () => {
-    assert.match(layout, /--keypad-h:\s*clamp\(15rem, 58dvh, 34rem\);/);
+  it('keeps the keypad height declaration, the display rule and the keypad rule unchanged', () => {
+    assert.match(layout, /\n    --keypad-h: clamp\(15rem, 58dvh, 34rem\);\n/);
+    assert.match(layout, /\n  \.display \{ flex: 1 1 6rem; \}\n/);
     assert.match(layout, /\n  \.keypad \{ flex: none; height: var\(--keypad-h\); \}\n/);
   });
 
@@ -123,46 +140,52 @@ describe('tape and list CSS', () => {
     assert.match(landscape, /\.keypad \{ grid-area: 1 \/ 2; height: 100%; \}/);
   });
 
-  it('animates the collapse only when motion is allowed', () => {
-    assert.match(layout, /@media \(prefers-reduced-motion: no-preference\)\s*{[^}]*scroll-behavior:\s*smooth/);
-  });
-
-  it('stops the keypad from panning the tape', () => {
+  it('stops the keypad from panning', () => {
     assert.match(components, /\n  \.keypad\s*{[^}]*touch-action:\s*none/);
   });
 
   it('keeps list rows at their content height so 40 entries scroll instead of shrinking', () => {
     assert.match(components, /\.list\s*{[^}]*grid-auto-rows:\s*max-content/);
   });
+
+  it('has no grabber pill on the display and no History | Registers switch rules', () => {
+    assert.ok(!displayRule.includes('::before'));
+    assert.ok(!/position:\s*relative/.test(displayRule));
+    assert.ok(!/\.panel\s*{[^}]*:has\(input\[value=/.test(components));
+    assert.ok(!components.includes('.history'));
+  });
+
+  it('keeps the result at its size and alignment, and still hides the result for the error message', () => {
+    assert.match(components, /font-size:\s*clamp\(2\.2rem, 10cqw, 3\.4rem\);/);
+    assert.match(components, /align-items:\s*flex-end;\s*width:\s*100%;/);
+    assert.match(components, /&\[data-state="error"\] \.result,/);
+  });
 });
 
-describe('display grabber pill', () => {
-  const display = components.slice(components.indexOf('  .display {'), components.indexOf('  .keypad {'));
-  const pill = /&::before\s*{([^}]*)(?:}|{[^}]*})/.exec(display)?.[0] ?? assert.fail('the display has a ::before pill');
+describe('ribbon rows', () => {
+  const template = /<template id="history-row">([\s\S]*?)<\/template>/.exec(html)?.[1] ?? assert.fail('the history-row template');
 
-  it('is a pill that is out of flow, so the display and keypad boxes do not move', () => {
-    assert.match(display, /\n    position:\s*relative;/);
-    assert.match(pill, /position:\s*absolute/);
-    assert.match(pill, /border-radius/);
-    assert.match(pill, /pointer-events:\s*none/);
+  it('are list items holding one button that inserts the result, with the expression and = result', () => {
+    assert.match(template.trim(), /^<li><button type="button" data-a="insert"><span class="what"><\/span><b class="res"><\/b><\/button><\/li>$/);
   });
 
-  it('is hidden on the wide layout, where the tape is a sidebar', () => {
-    assert.match(pill, /@container app \(width >= 694px\)\s*{\s*display:\s*none;/);
+  it('have no timestamp, "…" button, delete button or swipe wrapper', () => {
+    for (const gone of ['<time', 'class="more"', 'class="del"', 'swipe', 'data-a="more"', 'data-a="del"']) assert.ok(!template.includes(gone), gone);
   });
 
-  it('leaves the display rule in layout.css unchanged', () => {
-    assert.match(layout, /\n  \.display \{ flex: 1 1 6rem; \}\n/);
+  it('are plain text on the display: no card background, and a pressed line is highlighted while its menu is open', () => {
+    const rows = /\.ribbon\s*{([^]*?)\n  }\n/.exec(components)?.[1] ?? assert.fail('a .ribbon rule');
+    assert.ok(!/background:\s*var\(--bg-2\)/.test(rows));
+    assert.match(rows, /\[data-menu-open\]/);
+  });
+
+  it('have a line a finger can hit', () => {
+    const rows = /\.ribbon\s*{([^]*?)\n  }\n/.exec(components)?.[1] ?? '';
+    assert.match(rows, /min-height:\s*max\(/);
   });
 });
 
 describe('keys and touch targets', () => {
-  it('gives the "…" button a 44 by 44 px target', () => {
-    const more = /\.more\s*{([^}]*)}/.exec(components)?.[1] ?? assert.fail('.more rule');
-    assert.match(more, /min-width:\s*max\(44px,/);
-    assert.match(more, /min-height:\s*max\(44px,/);
-  });
-
   it('keeps the disabled RCL key at full opacity with the same background as STO, and dims only its label', () => {
     assert.match(components, /#rcl:disabled\s*{\s*opacity:\s*1;/);
     assert.match(components, /#rcl:disabled\s*{[^]*?span\s*{\s*color:\s*var\(--label-2\)/);
@@ -188,25 +211,28 @@ describe('numeric entry fields', () => {
   });
 });
 
-describe('entry menu anchoring', () => {
+describe('entry menu', () => {
   const rule = /\n  dialog\.menu\s*{([^]*?)\n  }\n/.exec(components)?.[1] ?? assert.fail('a dialog.menu rule');
 
-  it('has the "…" button of the row with data-menu-open take the anchor name', () => {
-    assert.match(components, /\[data-menu-open\]\s*\.more\s*{\s*anchor-name:\s*--menu-anchor;/);
+  it('uses no CSS anchor positioning, which left the menu off-screen on the phone', () => {
+    for (const gone of ['anchor-name', 'position-anchor', 'position-area', 'position-try']) assert.ok(!components.includes(gone), gone);
   });
 
-  it('anchors the dialog to it with a flip fallback, no margin, no auto inset and no UA border', () => {
-    assert.match(rule, /position-anchor:\s*--menu-anchor;/);
-    assert.match(rule, /position-area:\s*block-end span-inline-start;/);
-    assert.match(rule, /position-try-fallbacks:\s*flip-block;/);
-    assert.match(rule, /margin:\s*0;/);
-    assert.match(rule, /inset:\s*auto;/);
+  it('is centred by the modal dialog rule and .menu margin: auto, with no margin or inset override', () => {
+    assert.match(components, /\n  \.menu \{\n    margin: auto;/);
+    assert.ok(!/margin:\s*0;/.test(rule));
+    assert.ok(!/inset:/.test(rule));
     assert.match(rule, /border:\s*0;/);
     assert.match(rule, /&\[open\]/);
   });
 
-  it('wires long press through onFire and the click swallow, in both the RCL key and the history rows', () => {
-    for (const f of ['js/ui/recall.js', 'js/ui/history.js']) {
+  it('dims the page behind it: the backdrop is the scrim, not transparent', () => {
+    assert.match(rule, /&::backdrop\s*{\s*background:\s*var\(--scrim\);\s*}/);
+    assert.ok(!/transparent/.test(/&::backdrop\s*{[^}]*}/.exec(rule)?.[0] ?? 'transparent'));
+  });
+
+  it('wires long press through onFire and the click swallow, in the RCL key, the history lines and the name box', () => {
+    for (const f of ['js/ui/recall.js', 'js/ui/history.js', 'js/ui/name-register.js']) {
       const src = read(f);
       assert.match(src, /createClickSwallow\(\)/, f);
       assert.match(src, /swallow\.arm\(\)/, f);
@@ -221,6 +247,18 @@ describe('entry menu anchoring', () => {
     assert.match(src, /menu\.close\(\)/);
     assert.match(src, /menu\.addEventListener\('close'/);
     assert.ok(!/showPopover|hidePopover/.test(src));
+  });
+
+  it('opens from a long press on a line and from the context menu, and a tap still inserts', () => {
+    const src = read('js/ui/history.js');
+    assert.match(src, /watchLongPress\(list, '\[data-a="insert"\]'/);
+    assert.match(src, /addEventListener\('contextmenu'/);
+    assert.match(src, /type: 'calc\/insertHistory'/);
+  });
+
+  it('is not the place for Clear history, which lives in Settings', () => {
+    assert.ok(!/data-a="clear"/.test(/<dialog id="entry-menu"[\s\S]*?<\/dialog>/.exec(html)?.[0] ?? ''));
+    assert.ok(!read('js/ui/history.js').includes('history/clear'));
   });
 });
 

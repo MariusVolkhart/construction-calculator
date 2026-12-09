@@ -186,6 +186,14 @@ describe('click swallow', () => {
     assert.equal(w.clicks(), 1);
   });
 
+  it('is reset by a keydown, since keyboard input means the press is over and Enter must not lose its click', () => {
+    const w = setup();
+    w.swallow.arm();
+    w.target.dispatchEvent(new Event('keydown'));
+    assert.equal(w.click(), true, 'default not prevented');
+    assert.equal(w.clicks(), 1);
+  });
+
   it('can be armed again after it was reset or used', () => {
     const w = setup();
     w.swallow.arm();

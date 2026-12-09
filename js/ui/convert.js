@@ -2,14 +2,19 @@
 // Unit converter view: a category picker plus from/to unit pickers. The category is the one the user
 // last picked (settings.convertCategory) and is never switched automatically. Selecting the Convert
 // tab with a result on the display prefills the value (core/units.js prefillFor decides what else).
+// "Use in calculator" and "Save to register" hand over the same value; a long press on Save names the register.
 
 import { CATEGORIES, CATEGORY_LABELS, unitsIn, getUnit, convert, prefillFor, valueInputMode } from '../core/units.js';
 import { ok, err } from '../core/types.js';
-import { query } from './dom.js';
+import { query, newId } from './dom.js';
 
 /** @typedef {import('../state/actions.js').AppStore} AppStore */
 /** @typedef {import('../core/types.js').Unit} Unit */
 /** @typedef {import('../core/types.js').UnitCategory} UnitCategory */
+/** @typedef {import('../core/types.js').DisplayFormat} DisplayFormat */
+/** @typedef {import('../core/types.js').StoredValue} StoredValue */
+/** @typedef {import('./name-register.js').NameRegister} NameRegister */
+/** @typedef {{ from: Unit, to: Unit, input: number, value: number }} Conversion a finished conversion: `input` in `from`, `value` in `to` */
 /** @template T @typedef {import('../core/types.js').Result<T>} Result */
 
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
@@ -52,6 +57,29 @@ function showValue(unit, n) {
 }
 
 /**
+ * @param {Unit} to
+ * @param {number} n in the unit's own terms
+ * @returns {string} the number and the unit's symbol, as the result line shows it
+ */
+export function convertedText(to, n) {
+  return `${showValue(to, n)} ${to.symbol}`;
+}
+
+/**
+ * The value "Use in calculator" and "Save to register" hand over. A length, area or volume is an exact
+ * quantity in inches^dim; any other category is the bare number in the target unit, because a
+ * stored value cannot carry that unit.
+ * @param {Conversion} conversion
+ * @param {DisplayFormat} format
+ * @returns {StoredValue}
+ */
+export function convertedValue({ from, to, input, value }, format) {
+  // Same category, so from.toBase is the quantity's exact base value (in, in^2 or in^3).
+  const q = to.dim === undefined ? { value, dim: 0 } : { value: from.toBase(input), dim: to.dim };
+  return { kind: 'quantity', q, format };
+}
+
+/**
  * @param {HTMLSelectElement} select
  * @param {readonly Unit[]} units
  * @param {string} [placeholder] adds an empty first option with this text
@@ -67,8 +95,9 @@ function fillUnits(select, units, placeholder) {
  * @param {AppStore} store
  * @param {HTMLElement} root the Convert view
  * @param {() => void} onSend called after "Use in calculator" has inserted the value
+ * @param {NameRegister} nameRegister the register name box a long press on "Save to register" opens
  */
-export function mountConvert(store, root, onSend) {
+export function mountConvert(store, root, onSend, nameRegister) {
   const { dispatch, getState } = store;
   const category = query('#cv-category', HTMLSelectElement, root);
   const input = query('#cv-value', HTMLInputElement, root);
@@ -77,6 +106,8 @@ export function mountConvert(store, root, onSend) {
   const out = query('#cv-result', HTMLOutputElement, root);
   const msg = query('#cv-msg', HTMLElement, root);
   const send = query('#cv-send', HTMLButtonElement, root);
+  const save = query('#cv-save', HTMLButtonElement, root);
+  const note = query('#cv-note', HTMLElement, root);
 
   /**
    * The quantity that was prefilled and its unit, while the value is untouched: changing the source
@@ -84,7 +115,7 @@ export function mountConvert(store, root, onSend) {
    * @type {{ value: number, unit: string } | null}
    */
   let prefill = null;
-  /** @type {{ from: Unit, to: Unit, input: number, value: number } | null} */
+  /** @type {Conversion | null} */
   let result = null;
 
   /** @param {string} id @returns {Unit} */
@@ -109,6 +140,7 @@ export function mountConvert(store, root, onSend) {
     if (input.getAttribute('inputmode') !== mode) input.setAttribute('inputmode', mode);
     result = null;
     msg.textContent = '';
+    note.textContent = '';
     out.textContent = 'Choose a unit to convert to';
     const to = getUnit(toSelect.value);
     if (to) {
@@ -117,13 +149,14 @@ export function mountConvert(store, root, onSend) {
       const r = v.ok ? convert(v.value, from.id, to.id) : v;
       if (v.ok && r.ok) {
         result = { from, to, input: v.value, value: r.value };
-        out.textContent = `${showValue(to, r.value)} ${to.symbol}`;
+        out.textContent = convertedText(to, r.value);
       } else if (!r.ok) {
         out.textContent = '';
         msg.textContent = r.error;
       }
     }
     send.disabled = result === null;
+    save.disabled = result === null;
   };
 
   category.addEventListener('change', () => {
@@ -170,12 +203,23 @@ export function mountConvert(store, root, onSend) {
 
   send.addEventListener('click', () => {
     if (!result) return;
-    const { from, to } = result;
-    // Same category, so from.toBase is the quantity's exact base value (in, in^2 or in^3).
-    const q = to.dim === undefined ? { value: result.value, dim: 0 } : { value: from.toBase(result.input), dim: to.dim };
-    dispatch({ type: 'calc/insertValue', value: { kind: 'quantity', q, format: getState().settings.defaultFormat } });
+    dispatch({ type: 'calc/insertValue', value: convertedValue(result, getState().settings.defaultFormat) });
     onSend();
   });
+
+  /** @param {string} label */
+  const saved = (label) => {
+    note.textContent = label ? `Saved ${label} to the registers.` : 'Saved to the registers.';
+  };
+  save.addEventListener('click', () => {
+    if (!result) return;
+    const label = convertedText(result.to, result.value);
+    dispatch({ type: 'registers/add', id: newId(), label, value: convertedValue(result, getState().settings.defaultFormat) });
+    saved(label);
+  });
+  nameRegister.watch(save, undefined, () =>
+    result ? { value: convertedValue(result, getState().settings.defaultFormat), label: convertedText(result.to, result.value), onSaved: saved } : null,
+  );
 
   setCategory(getState().settings.convertCategory);
   render();

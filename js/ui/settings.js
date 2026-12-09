@@ -1,6 +1,7 @@
 // @ts-check
-// Settings: precision, default display format, angle format, and JSON
-// export/import. Controls apply as soon as they change; import asks for confirmation first.
+// Settings: precision, default display format, angle format, clearing the history, JSON
+// export/import and the calculator's QR code. Controls apply as soon as they change; clearing and
+// import ask for confirmation first.
 
 import { cleanSettings, serializeExport, parseImport } from '../state/storage.js';
 import { query } from './dom.js';
@@ -49,6 +50,7 @@ export function mountSettings(store, root) {
   const dataMsg = query('#st-msg', HTMLElement, root);
   const confirm = query('#import-dialog', HTMLDialogElement);
   const confirmText = query('#import-summary', HTMLElement, confirm);
+  const clearDialog = query('#clear-dialog', HTMLDialogElement);
 
   /** @type {Data | null} */
   let pending = null;
@@ -85,6 +87,14 @@ export function mountSettings(store, root) {
     } catch (e) {
       dataMsg.textContent = e instanceof DOMException && e.name === 'AbortError' ? '' : 'The export could not be saved';
     }
+  });
+
+  query('#st-clear-history', HTMLButtonElement, root).addEventListener('click', () => {
+    clearDialog.returnValue = '';
+    clearDialog.showModal();
+  });
+  clearDialog.addEventListener('close', () => {
+    if (clearDialog.returnValue === 'clear') dispatch({ type: 'history/clear' });
   });
 
   query('#st-import', HTMLButtonElement, root).addEventListener('click', () => fileInput.click());
