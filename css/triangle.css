@@ -42,6 +42,7 @@
     background: var(--bg-2);
 
     label { color: var(--label); font: -apple-system-subheadline; }
+    &:not(:has(label + label)) { display: none; }
   }
 
   .drawing {
@@ -49,6 +50,8 @@
     container-type: inline-size;
     border-radius: var(--radius);
     background: var(--bg-2);
+
+    &:has(#tri-svg:empty) { display: none; }
 
     svg {
       grid-area: 1 / 1;

@@ -126,7 +126,6 @@ export function mountTriangle(store, dialog) {
   const hint = query('#tri-hint', HTMLElement, dialog);
   const note = query('#tri-note', HTMLElement, dialog);
   const choices = query('#tri-solutions', HTMLElement, dialog);
-  const drawing = query('#tri-drawing', HTMLElement, dialog);
   const shapeSvg = query('#tri-svg', SVGSVGElement, dialog);
   const tagSvg = query('#tri-tags', SVGSVGElement, dialog);
   const list = query('#tri-values', HTMLUListElement, dialog);
@@ -198,7 +197,7 @@ export function mountTriangle(store, dialog) {
   const fail = (text) => {
     solutions = [];
     msg.textContent = text;
-    hint.hidden = true;
+    hint.textContent = '';
     renderChoices();
     renderSolution();
   };
@@ -218,13 +217,12 @@ export function mountTriangle(store, dialog) {
     if (filled === 0) {
       solutions = [];
       msg.textContent = '';
-      hint.hidden = false;
       hint.textContent = mode === 'general' ? 'Enter 3 of the 6 values, at least one side.' : 'Enter 2 of the 5 values.';
       renderChoices();
       renderSolution();
       return;
     }
-    hint.hidden = true;
+    hint.textContent = '';
     /** @type {Result<Triangle[]>} */
     let r;
     if (mode === 'general') {
@@ -246,7 +244,6 @@ export function mountTriangle(store, dialog) {
   };
 
   const renderChoices = () => {
-    choices.hidden = solutions.length < 2;
     const { settings } = getState();
     choices.replaceChildren(
       ...solutions.map((t, i) => {
@@ -303,7 +300,6 @@ export function mountTriangle(store, dialog) {
 
   const renderSolution = () => {
     const t = solutions[Math.min(chosen, solutions.length - 1)];
-    drawing.hidden = !t;
     if (!t) {
       rows = [];
       list.replaceChildren();

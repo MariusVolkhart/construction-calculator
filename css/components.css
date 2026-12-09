@@ -342,7 +342,7 @@
     }
     .answer { font: -apple-system-title1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     .problem { color: var(--red); font: -apple-system-headline; &:empty { display: none; } }
-    .hint { color: var(--label-2); font: -apple-system-subheadline; &:empty, &[hidden] { display: none; } }
+    .hint { color: var(--label-2); font: -apple-system-subheadline; &:empty { display: none; } }
   }
   .alert .detail { padding-top: 0; font: -apple-system-subheadline; color: var(--label-2); }
 }
