@@ -1,5 +1,5 @@
 // @ts-check
-// Shared domain types for the pure math core (see PLAN.md section 2), plus the two Result helpers.
+// Shared domain types for the pure math core, plus the two Result helpers.
 
 /** Integer exponent of length. 0 scalar, 1 length, 2 area, 3 volume; negatives come from 1/x. */
 /** @typedef {number} Dimension */

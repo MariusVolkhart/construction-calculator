@@ -204,7 +204,7 @@ function digitRunStart(tokens, end) {
 }
 
 /**
- * The fraction-bar-vs-division rule (PLAN.md section 3). The `frac` token at index `i` is a fraction
+ * The fraction-bar-vs-division rule. The `frac` token at index `i` is a fraction
  * bar only when
  *  - the integer on its left has no `.` and no unit mark and is not itself a denominator, and
  *  - the integer on its right is not continued by a `.`, a unit mark other than `"`, a postfix

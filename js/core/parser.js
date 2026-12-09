@@ -1,5 +1,5 @@
 // @ts-check
-// Tokens -> expression tree, following the grammar in PLAN.md section 3. Measures (feet-inch-fraction,
+// Tokens -> expression tree. Measures (feet-inch-fraction,
 // inches, yards, metric, scalars) are resolved to Quantities in inches^dim while parsing.
 
 import { ok, err } from './types.js';

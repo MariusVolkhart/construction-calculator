@@ -24,7 +24,7 @@ function expectConv(v, from, to, expected, tol = 1e-12) {
   closeRel(value(convert(v, from, to)), expected, tol, `${v} ${from} -> ${to}`);
 }
 
-describe('unit tables cover SPEC.md categories and units', () => {
+describe('unit tables cover every required category and unit', () => {
   /** @type {Record<string, string[]>} */
   const expected = {
     length: ['in', 'ft', 'yd', 'mi', 'mm', 'cm', 'm', 'km'],

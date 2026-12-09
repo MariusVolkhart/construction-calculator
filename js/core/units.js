@@ -1,5 +1,5 @@
 // @ts-check
-// Unit tables for the ten conversion categories (SPEC.md section 2) and convert().
+// Unit tables for the ten conversion categories and convert().
 //
 // Every unit converts to and from its category's base unit through toBase/fromBase functions, so
 // scale-factor units, affine units (degF, degC) and non-linear units (pitch, percent grade) share

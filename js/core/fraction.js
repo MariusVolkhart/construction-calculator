@@ -1,5 +1,5 @@
 // @ts-check
-// Rounding of inch values to 1/2..1/64, reduction, and the rounding error (PLAN.md section 4).
+// Rounding of inch values to 1/2..1/64, reduction, and the rounding error.
 // Pure functions; no DOM.
 
 import { ok, err } from './types.js';
