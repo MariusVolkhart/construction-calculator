@@ -28,6 +28,7 @@ const ASSETS = [
   './js/core/parser.js',
   './js/core/quantity.js',
   './js/core/tokens.js',
+  './js/core/triangle-entry.js',
   './js/core/triangle.js',
   './js/core/types.js',
   './js/core/units.js',

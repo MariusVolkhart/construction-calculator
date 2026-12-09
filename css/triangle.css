@@ -19,6 +19,71 @@
     &:focus-within label { color: var(--blue); }
   }
 
+  /* General triangle: a fixed sketch, oriented like the to-scale drawing (C bottom-left, A bottom-right,
+     B apex), with each box in the grid area beside the edge or vertex it measures. */
+  .schematic {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+    grid-template-areas:
+      ". B ."
+      "a sketch c"
+      "C sketch A"
+      ". b ."
+      "actions actions actions";
+    align-items: center;
+    gap: 0.35rem;
+    max-width: 28rem;
+    width: 100%;
+    margin-inline: auto;
+
+    .sketch {
+      grid-area: sketch;
+      width: 100%;
+      height: 100%;
+      font-size: 9px;
+
+      polygon {
+        fill: color-mix(in srgb, var(--blue) 12%, transparent);
+        stroke: var(--blue);
+        stroke-width: 2;
+        stroke-linejoin: round;
+      }
+      text {
+        fill: var(--label-2);
+        text-anchor: middle;
+        dominant-baseline: central;
+      }
+    }
+
+    input[type="text"] {
+      padding: 0.5rem 0.4rem;
+      font: -apple-system-subheadline;
+      text-align: center;
+
+      &[data-solved] {
+        background: transparent;
+        color: var(--blue);
+        font-style: italic;
+        outline: 1.5px dashed color-mix(in srgb, var(--blue) 60%, transparent);
+        outline-offset: -1.5px;
+      }
+      &:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+      &[data-field="a"] { grid-area: a; }
+      &[data-field="b"] { grid-area: b; }
+      &[data-field="c"] { grid-area: c; }
+      &[data-field="A"] { grid-area: A; align-self: end; }
+      &[data-field="B"] { grid-area: B; }
+      &[data-field="C"] { grid-area: C; align-self: end; }
+    }
+
+    .actions {
+      grid-area: actions;
+      display: flex;
+      justify-content: space-between;
+      button { color: var(--blue); padding: 0.4rem 0.25rem; }
+    }
+  }
+
   .keys {
     display: flex;
     flex-wrap: wrap;

@@ -1,9 +1,11 @@
 // @ts-check
 // Triangle solver view: two modes (general, right), fields filled by typing, by the entry keys or
-// from a register, live solving with the pure solvers, a solution picker for the ambiguous case, a
+// from a register (the general mode's six boxes sit around a fixed sketch, and the solver fills the
+// ones the user left empty), live solving with the pure solvers, a solution picker for the ambiguous case, a
 // to-scale SVG drawing whose labels select fields, and send / save actions for every solved value.
 
 import { solveTriangle, solveRight } from '../core/triangle.js';
+import { BOX_KEYS, enteredKeys, boxStates } from '../core/triangle-entry.js';
 import { textToTokens, tokensToText, quickFractionTokens } from '../core/tokens.js';
 import { evaluateTokens } from '../core/evaluate.js';
 import { parseAngle, formatAngle, formatDegrees, formatDms, radToDeg, TAN_LIMIT } from '../core/angle.js';
@@ -17,6 +19,8 @@ import { query, hit, cloneTemplate, newId } from './dom.js';
 /** @typedef {import('../state/actions.js').Register} Register */
 /** @typedef {import('../core/types.js').Triangle} Triangle */
 /** @typedef {import('../core/types.js').StoredValue} StoredValue */
+/** @typedef {import('../core/triangle-entry.js').BoxKey} BoxKey */
+/** @typedef {import('../core/triangle-entry.js').BoxState} BoxState */
 /** @template T @typedef {import('../core/types.js').Result<T>} Result */
 /** @typedef {'general' | 'right'} Mode */
 /** @typedef {{ key: string, label: string, kind: 'length' | 'angle' | 'pitch' }} Field */
@@ -149,25 +153,23 @@ export function mountTriangle(store, dialog) {
   /** @returns {Mode} */
   const modeNow = () => (query('input[name="tri-mode"]:checked', HTMLInputElement, dialog).value === 'right' ? 'right' : 'general');
 
-  for (const mode of /** @type {Mode[]} */ (['general', 'right'])) {
-    const fieldset = query(`#tri-${mode}`, HTMLElement, dialog);
-    fieldset.append(
-      ...FIELDS[mode].map((f) => {
-        const row = cloneTemplate('tri-field');
-        query('.name', HTMLElement, row).textContent = f.label;
-        const input = query('input', HTMLInputElement, row);
-        input.dataset.field = f.key;
-        input.placeholder = f.kind === 'length' ? `12' 7 3/8"` : f.kind === 'pitch' ? '9' : '36.87° or 9 pitch';
-        for (const btn of row.querySelectorAll('button')) {
-          const verb = btn.dataset.a === 'reg' ? 'Fill from a register' : 'Clear';
-          btn.setAttribute('aria-label', `${verb}: ${f.label}`);
-          btn.dataset.field = f.key;
-        }
-        inputs.set(`${mode}:${f.key}`, input);
-        return row;
-      }),
-    );
-  }
+  for (const f of FIELDS.general) inputs.set(`general:${f.key}`, query(`#tri-general input[data-field="${f.key}"]`, HTMLInputElement, dialog));
+  query('#tri-right', HTMLElement, dialog).append(
+    ...FIELDS.right.map((f) => {
+      const row = cloneTemplate('tri-field');
+      query('.name', HTMLElement, row).textContent = f.label;
+      const input = query('input', HTMLInputElement, row);
+      input.dataset.field = f.key;
+      input.placeholder = f.kind === 'length' ? `12' 7 3/8"` : f.kind === 'pitch' ? '9' : '36.87° or 9 pitch';
+      for (const btn of row.querySelectorAll('button')) {
+        const verb = btn.dataset.a === 'reg' ? 'Fill from a register' : 'Clear';
+        btn.setAttribute('aria-label', `${verb}: ${f.label}`);
+        btn.dataset.field = f.key;
+      }
+      inputs.set(`right:${f.key}`, input);
+      return row;
+    }),
+  );
   /** @param {Mode} mode @param {string} key @returns {HTMLInputElement} */
   const inputOf = (mode, key) => {
     const input = inputs.get(`${mode}:${key}`);
@@ -193,6 +195,62 @@ export function mountTriangle(store, dialog) {
     return q.value.dim === 1 ? ok(q.value.value) : err(`Enter a length; add ' for feet or " for inches`);
   };
 
+  /** @returns {Record<BoxKey, BoxState>} */
+  const generalBoxes = () => {
+    const boxes = /** @type {Record<string, BoxState>} */ ({});
+    for (const k of BOX_KEYS) {
+      const input = inputOf('general', k);
+      boxes[k] = { text: input.value, solved: input.dataset.solved !== undefined };
+    }
+    return /** @type {any} */ (boxes);
+  };
+
+  /**
+   * Text that reads back as the same entry: feet-inches-fractions for a length, degrees (or
+   * degrees-minutes-seconds) for an angle.
+   * @param {Field} field
+   * @param {number} value inches or radians
+   * @returns {string}
+   */
+  const boxText = (field, value) => {
+    const { settings } = getState();
+    if (field.kind === 'length') return formatQuantity({ value, dim: 1 }, 'ftInFrac', settings.precision).text;
+    const degrees = radToDeg(value);
+    return settings.angleFormat === 'dms' ? formatDms(degrees) : formatDegrees(degrees);
+  };
+
+  /**
+   * Fills the general boxes the user left empty from the chosen solution, or empties the ones the
+   * solver filled earlier when there is none. Boxes the user typed in are left alone.
+   * @param {Triangle | null} t
+   */
+  const syncBoxes = (t) => {
+    const states = boxStates(generalBoxes(), t);
+    for (const f of FIELDS.general) {
+      const state = states[/** @type {BoxKey} */ (f.key)];
+      if (state.kind === 'entered') continue;
+      const input = inputOf('general', f.key);
+      delete input.dataset.exact;
+      delete input.dataset.exactText;
+      if (state.kind === 'solved') {
+        input.value = boxText(f, state.value);
+        input.dataset.solved = '';
+        input.setAttribute('aria-label', `${f.label}, solved`);
+      } else {
+        input.value = '';
+        delete input.dataset.solved;
+        input.setAttribute('aria-label', f.label);
+      }
+    }
+  };
+
+  /** @param {HTMLInputElement} input the box the user just changed: it is theirs now, not the solver's */
+  const takeOver = (input) => {
+    delete input.dataset.solved;
+    const field = FIELDS.general.find((f) => f.key === input.dataset.field);
+    if (field && input.closest('#tri-general')) input.setAttribute('aria-label', field.label);
+  };
+
   /** @param {string} text */
   const fail = (text) => {
     solutions = [];
@@ -205,10 +263,14 @@ export function mountTriangle(store, dialog) {
   const update = () => {
     note.textContent = '';
     const mode = modeNow();
+    solvedMode = mode;
+    const typed = mode === 'general' ? enteredKeys(generalBoxes()) : null;
     /** @type {Record<string, number>} */
     const values = {};
     for (const f of FIELDS[mode]) {
-      const r = readField(inputOf(mode, f.key), f);
+      const input = inputOf(mode, f.key);
+      if (typed && !typed.includes(/** @type {BoxKey} */ (f.key))) continue;
+      const r = readField(input, f);
       if (r === null) continue;
       if (!r.ok) return fail(`${f.label}: ${r.error}`);
       values[f.key] = r.value;
@@ -236,7 +298,6 @@ export function mountTriangle(store, dialog) {
     }
     const previous = solutions.length;
     solutions = r.ok ? r.value : [];
-    solvedMode = mode;
     msg.textContent = r.ok ? '' : r.error;
     if (solutions.length !== previous) chosen = 0;
     renderChoices();
@@ -300,6 +361,7 @@ export function mountTriangle(store, dialog) {
 
   const renderSolution = () => {
     const t = solutions[Math.min(chosen, solutions.length - 1)];
+    if (solvedMode === 'general') syncBoxes(t ?? null);
     if (!t) {
       rows = [];
       list.replaceChildren();
@@ -456,7 +518,9 @@ export function mountTriangle(store, dialog) {
     if (e.target instanceof HTMLInputElement && e.target.dataset.field) active = e.target;
   });
   dialog.addEventListener('input', (e) => {
-    if (e.target instanceof HTMLInputElement && e.target.dataset.field) update();
+    if (!(e.target instanceof HTMLInputElement) || !e.target.dataset.field) return;
+    takeOver(e.target);
+    update();
   });
   dialog.addEventListener('change', (e) => {
     if (!(e.target instanceof HTMLInputElement)) return;
@@ -508,17 +572,21 @@ export function mountTriangle(store, dialog) {
     input.value = text;
     input.dataset.exact = String(exact);
     input.dataset.exactText = text;
+    takeOver(input);
     update();
   };
 
   dialog.addEventListener('click', (e) => {
-    const btn = hit(e, 'button[data-field]');
-    const key = btn?.dataset.field;
-    if (!btn || !key) return;
-    const input = inputOf(modeNow(), key);
-    const field = FIELDS[modeNow()].find((f) => f.key === key);
+    const btn = hit(e, '#tri-right button[data-field], #tri-general .actions button');
+    if (!btn) return;
+    const mode = modeNow();
+    const activeKey = active?.dataset.field;
+    const key = btn.dataset.field ?? (activeKey && inputs.get(`${mode}:${activeKey}`) === active ? activeKey : FIELDS[mode][0].key);
+    const input = inputOf(mode, key);
+    const field = FIELDS[mode].find((f) => f.key === key);
     if (btn.dataset.a === 'clear') {
       input.value = '';
+      takeOver(input);
       input.focus();
       update();
     } else if (btn.dataset.a === 'reg' && field) {

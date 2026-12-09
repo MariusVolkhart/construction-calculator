@@ -115,7 +115,24 @@
       <label><input type="radio" name="tri-mode" value="general" class="sr-only" checked>General</label>
       <label><input type="radio" name="tri-mode" value="right" class="sr-only">Right</label>
     </div>
-    <fieldset id="tri-general" class="fields"><legend class="sr-only">General triangle: enter 3 values, at least one side</legend></fieldset>
+    <fieldset id="tri-general" class="schematic">
+      <legend class="sr-only">General triangle: enter 3 values, at least one side</legend>
+      <svg class="sketch" viewBox="0 0 108 84" aria-hidden="true" focusable="false">
+        <polygon points="6,80 102,80 54,6"/>
+        <text x="38" y="45">a</text><text x="54" y="71">b</text><text x="70" y="45">c</text>
+        <text x="86" y="72">A</text><text x="54" y="22">B</text><text x="22" y="72">C</text>
+      </svg>
+      <input type="text" data-field="a" aria-label="Side a" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <input type="text" data-field="b" aria-label="Side b" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <input type="text" data-field="c" aria-label="Side c" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <input type="text" data-field="A" aria-label="Angle A" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <input type="text" data-field="B" aria-label="Angle B" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <input type="text" data-field="C" aria-label="Angle C" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+      <div class="actions">
+        <button type="button" data-a="reg" aria-label="Fill the selected box from a register">Register</button>
+        <button type="button" data-a="clear" aria-label="Clear the selected box">Clear</button>
+      </div>
+    </fieldset>
     <fieldset id="tri-right" class="fields"><legend class="sr-only">Right triangle: enter 2 values</legend></fieldset>
     <div id="tri-keys" class="keys" role="group" aria-label="Entry keys"></div>
     <p id="tri-hint" class="hint"></p>
