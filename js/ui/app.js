@@ -60,8 +60,12 @@ function mountDialogs() {
   });
 }
 
-/** Phase 3 registers the service worker here. */
-function registerServiceWorker() {}
+/** Registers the offline cache worker; the page keeps working without it if registration fails. */
+function registerServiceWorker() {
+  navigator.serviceWorker
+    .register('./sw.js')
+    .catch((e) => console.error('Service worker registration failed', e));
+}
 
 mountSheet();
 mountDialogs();
