@@ -76,6 +76,13 @@ describe('index.html views', () => {
     for (const id of ['convert-dialog', 'triangle-dialog', 'settings-dialog']) assert.ok(!html.includes(`id="${id}"`), id);
   });
 
+  it('Settings has no fraction-key section: only precision, format, angle and data controls', () => {
+    const m = /<section id="view-settings"[\s\S]*?<\/section>/.exec(html) ?? assert.fail('#view-settings exists');
+    assert.deepEqual([...m[0].matchAll(/<legend>([^<]*)<\/legend>/g)].map((x) => x[1]), ['Data']);
+    const ids = [...m[0].matchAll(/\bid="(st-[^"]*)"/g)].map((x) => x[1]);
+    assert.deepEqual(ids, ['st-precision', 'st-format', 'st-angle', 'st-export', 'st-import', 'st-file', 'st-msg']);
+  });
+
   it('CSS shows a view by the checked tab and hides the calculator behind the others', () => {
     const css = read('css/layout.css') + read('css/components.css');
     for (const v of ['convert', 'triangle', 'settings']) assert.match(css, new RegExp(`input\\[name="view"\\]\\[value="${v}"\\]:checked`));

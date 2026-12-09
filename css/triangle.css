@@ -175,14 +175,6 @@
   }
 
   .settings {
-    .fractions li {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.5rem 0.75rem;
-      button { color: var(--red); padding: 0.25rem; }
-    }
-    .add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
     .data { gap: 0.5rem; }
   }
 }

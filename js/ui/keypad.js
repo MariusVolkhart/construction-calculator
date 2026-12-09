@@ -3,8 +3,7 @@
 // activation by keyboard or VoiceOver, which sends no pointer event. The result (format cycle) is the
 // exception: it acts on click, so a drag that starts on it scrolls the tape instead of cycling.
 
-import { quickFractionTokens } from '../core/tokens.js';
-import { query, hit, newId } from './dom.js';
+import { hit, newId } from './dom.js';
 
 /** @typedef {import('../state/actions.js').AppStore} AppStore */
 /** @typedef {import('../core/types.js').Token} Token */
@@ -27,8 +26,7 @@ const INPUT = {
 };
 
 /**
- * Performs a key: a digit, `q<fraction>` for a quick-fraction key, or a name from INPUT / the
- * commands below. Shared by the keypad and the hardware keyboard.
+ * Performs a key: a digit, or a name from INPUT / the commands below. Shared by the keypad and the hardware keyboard.
  * @param {AppStore} store
  * @param {string} k
  */
@@ -36,10 +34,6 @@ export function pressKey(store, k) {
   const { dispatch, getState } = store;
   if (/^[0-9]$/.test(k)) {
     dispatch({ type: 'calc/input', tokens: [{ t: 'digit', d: k }] });
-  } else if (k.startsWith('q')) {
-    const { calc } = getState();
-    const r = quickFractionTokens(calc.committed ? [] : calc.tokens, k.slice(1));
-    if (r.ok) dispatch({ type: 'calc/input', tokens: r.value });
   } else if (k === 'sqrt' || k === 'recip') {
     dispatch({ type: 'calc/func', f: k });
   } else if (k === 'neg') {
@@ -63,11 +57,9 @@ export function pressKey(store, k) {
 
 /**
  * @param {AppStore} store
- * @param {HTMLElement} root element containing every `[data-k]` control (keys, quick row, result)
+ * @param {HTMLElement} root element containing every `[data-k]` control (keys, result)
  */
 export function mountKeypad(store, root) {
-  const quick = query('#quick', HTMLElement, root);
-
   /** @param {Event} e */
   const press = (e) => {
     const key = hit(e, '[data-k]');
@@ -82,22 +74,5 @@ export function mountKeypad(store, root) {
   });
   root.addEventListener('click', (e) => {
     if (e.detail === 0 || hit(e, '[data-k]')?.dataset.k === 'fmt') press(e);
-  });
-
-  /** @param {readonly string[]} fractions */
-  const renderQuick = (fractions) =>
-    quick.replaceChildren(
-      ...fractions.map((f) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.type = 'button';
-        b.dataset.k = `q${f}`;
-        b.textContent = f;
-        return b;
-      }),
-    );
-  renderQuick(store.getState().settings.quickFractions);
-  store.subscribe((s, prev) => {
-    if (s.settings.quickFractions !== prev.settings.quickFractions) renderQuick(s.settings.quickFractions);
   });
 }

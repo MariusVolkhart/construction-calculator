@@ -2,10 +2,7 @@
 // Rounding of inch values to 1/2..1/64, reduction, and the rounding error.
 // Pure functions; no DOM.
 
-import { ok, err } from './types.js';
-
 /** @typedef {import('./types.js').FractionPrecision} FractionPrecision */
-/** @template T @typedef {import('./types.js').Result<T>} Result */
 /** @typedef {import('./types.js').RoundedInches} RoundedInches */
 /** @typedef {import('./types.js').RoundingError} RoundingError */
 
@@ -109,23 +106,4 @@ export function roundingError(actual, shown, precision) {
  */
 export function formatRoundingError(e, mark = '"') {
   return `${e.negative ? MINUS : '+'}${e.lessThan ? '<' : ''}${e.num}/${e.den}${mark}`;
-}
-
-/**
- * Validates text typed for a quick-fraction key: a proper fraction whose denominator is one of the
- * selectable precisions (2, 4, 8, 16, 32, 64). Returns it reduced.
- * @param {string} text
- * @param {readonly string[]} existing fractions already on the keypad
- * @returns {Result<string>}
- */
-export function parseQuickFraction(text, existing) {
-  const m = /^(\d+)\s*\/\s*(\d+)$/.exec(text.trim());
-  if (!m) return err('Enter a fraction like 3/8');
-  const [num, den] = [Number(m[1]), Number(m[2])];
-  if (den < 1 || (den & (den - 1)) !== 0) return err('The denominator must be a power of two');
-  if (!PRECISIONS.some((p) => p === den)) return err('The denominator must be 2, 4, 8, 16, 32 or 64');
-  if (num < 1 || num >= den) return err('The numerator must be at least 1 and smaller than the denominator');
-  const g = gcd(num, den);
-  const reduced = `${num / g}/${den / g}`;
-  return existing.includes(reduced) ? err(`${reduced} is already on the keypad`) : ok(reduced);
 }

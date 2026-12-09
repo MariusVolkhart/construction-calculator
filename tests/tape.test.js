@@ -40,15 +40,16 @@ describe('index.html calculator structure', () => {
     assert.ok(calc.indexOf('id="tape"') > calc.indexOf('class="pad"'), 'tape after pad');
   });
 
-  it('keeps the display, quick row and keypad in the pad, in that order', () => {
+  it('keeps the display and keypad in the pad, in that order, with no row between them', () => {
     const pad = calc.slice(calc.indexOf('class="pad"'), calc.indexOf('id="tape"'));
-    const order = ['class="display"', 'id="quick"', 'class="keypad"'].map((s) => pad.indexOf(s));
-    assert.ok(order.every((i) => i >= 0), 'all three are in the pad');
+    const order = ['class="display"', 'class="keypad"'].map((s) => pad.indexOf(s));
+    assert.ok(order.every((i) => i >= 0), 'both are in the pad');
     assert.deepEqual([...order].sort((a, b) => a - b), order);
+    assert.match(pad, /<\/section>\s*<div class="keypad"/, 'nothing between the display and the keypad');
   });
 
   it('has a last-calculation line above the expression, empty at load', () => {
-    const display = calc.slice(calc.indexOf('class="display"'), calc.indexOf('id="quick"'));
+    const display = calc.slice(calc.indexOf('class="display"'), calc.indexOf('class="keypad"'));
     assert.match(display, /<p id="last" class="last"><\/p>/);
     assert.ok(display.indexOf('id="last"') < display.indexOf('id="expr"'));
   });
@@ -97,19 +98,30 @@ describe('tape and list CSS', () => {
     assert.match(layout, /scroll-snap-type:\s*y mandatory/);
   });
 
-  it('derives the tape height from the same custom properties as the keypad and quick row', () => {
-    assert.match(layout, /--tape-h:\s*calc\(var\(--keypad-h\)\s*\+\s*var\(--quick-h\)/);
+  it('derives the tape height from the keypad height and the pad gap and end padding, nothing else', () => {
+    assert.match(layout, /--tape-h:\s*calc\(var\(--keypad-h\) \+ var\(--pad-gap\) \+ var\(--pad-end\)\);/);
     assert.match(layout, /height:\s*var\(--keypad-h\)/);
-    assert.match(layout, /height:\s*var\(--quick-h\)/);
     assert.match(layout, /height:\s*var\(--tape-h\)/);
+  });
+
+  it('leaves the keypad height declaration and the keypad rule unchanged', () => {
+    assert.match(layout, /--keypad-h:\s*clamp\(15rem, 58dvh, 34rem\);/);
+    assert.match(layout, /\n  \.keypad \{ flex: none; height: var\(--keypad-h\); \}\n/);
+  });
+
+  it('puts the keypad in the second column of the landscape grid, spanning the only row', () => {
+    const landscape = layout.slice(layout.indexOf('@media (orientation: landscape)'));
+    assert.match(landscape, /grid-template-rows:\s*minmax\(0, 1fr\);/);
+    assert.match(landscape, /\.display \{ grid-area: 1 \/ 1; \}/);
+    assert.match(landscape, /\.keypad \{ grid-area: 1 \/ 2; height: 100%; \}/);
   });
 
   it('animates the collapse only when motion is allowed', () => {
     assert.match(layout, /@media \(prefers-reduced-motion: no-preference\)\s*{[^}]*scroll-behavior:\s*smooth/);
   });
 
-  it('stops the keypad and quick row from panning the tape', () => {
-    assert.match(components, /\.keypad, \.quick\s*{[^}]*touch-action:\s*none/);
+  it('stops the keypad from panning the tape', () => {
+    assert.match(components, /\n  \.keypad\s*{[^}]*touch-action:\s*none/);
   });
 
   it('keeps list rows at their content height so 40 entries scroll instead of shrinking', () => {

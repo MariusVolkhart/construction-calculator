@@ -5,7 +5,6 @@ import {
   textToTokens,
   tokensToText,
   isFractionBar,
-  quickFractionTokens,
 } from '../js/core/tokens.js';
 import { parse } from '../js/core/parser.js';
 import { evaluateText, evaluateTokens, evaluateNode } from '../js/core/evaluate.js';
@@ -186,62 +185,6 @@ describe('frac-vs-division rule (isFractionBar)', () => {
   it('returns false for a non-frac token', () => {
     assert.equal(isFractionBar(toks('12'), 0), false);
     assert.equal(isFractionBar(toks('12'), 5), false);
-  });
-});
-
-describe('quickFractionTokens', () => {
-  /**
-   * @param {string} before
-   * @param {string} frac
-   */
-  function entry(before, frac) {
-    const t = toks(before);
-    return tokensToText([...t, ...value(quickFractionTokens(t, frac))]);
-  }
-  it('after an integer forms a mixed number', () => {
-    assert.equal(entry('7', '1/2'), '7 1/2');
-    assert.equal(entry(`12' 7`, '3/8'), `12' 7 3/8`);
-    assert.equal(entry('(2+3) × 4', '1/4'), '(2 + 3) × 4 1/4');
-  });
-  it('after an inch mark or elsewhere emits digits frac digits', () => {
-    assert.equal(entry('7"', '3/8'), '7" 3/8');
-    assert.equal(entry(`12'`, '1/2'), `12' 1/2`);
-    assert.equal(entry('', '1/16'), '1/16');
-    assert.equal(entry('3 + ', '1/2'), '3 + 1/2');
-    assert.equal(entry('(', '1/2'), '(1/2');
-  });
-  it('after a decimal, a denominator or a mixed number there is no extra space', () => {
-    assert.equal(entry('2.5', '1/2'), '2.51/2');
-    assert.equal(entry('1/2', '1/2'), '1/21/2');
-    assert.equal(entry('7 3/8', '1/2'), '7 3/81/2');
-    assert.equal(entry('2.5 3', '1/2'), '2.5 31/2');
-  });
-  it('after feet then inches (5 3) it appends a space and the fraction: 5 3 1/2', () => {
-    assert.equal(entry('5 3', '1/2'), '5 3 1/2');
-    assert.equal(entry('7 3', '1/2'), '7 3 1/2');
-    assert.equal(entry('5 3 1', '1/2'), '5 3 11/2');
-  });
-  it('emits no space token when not after an integer', () => {
-    assert.deepEqual(value(quickFractionTokens([], '1/2')).map((t) => t.t), ['digit', 'frac', 'digit']);
-    assert.deepEqual(value(quickFractionTokens(toks('7'), '1/2')).map((t) => t.t), [
-      'space',
-      'digit',
-      'frac',
-      'digit',
-    ]);
-  });
-  it('multi-digit fractions', () => {
-    assert.equal(entry('7', '15/16'), '7 15/16');
-  });
-  it('rejects malformed fractions', () => {
-    assert.match(message(quickFractionTokens([], 'abc')), /fraction/i);
-    assert.match(message(quickFractionTokens([], '1/0')), /zero/i);
-    assert.match(message(quickFractionTokens([], '1/')), /fraction/i);
-  });
-  it('a keypad-built mixed number evaluates correctly', () => {
-    const t = toks('7');
-    const all = [...t, ...value(quickFractionTokens(t, '3/8')), { t: 'unit', u: 'in' }];
-    closeRel(value(evaluateTokens(/** @type {Token[]} */ (all))).value, 7.375);
   });
 });
 
@@ -559,11 +502,6 @@ describe('a space between two bare numbers is feet then inches', () => {
     expectQty('5 3/16', 5.1875, 0);
     expectQty('6" 3/8"', 6.375, 1);
     expectQty('7 3/8"', 7.375, 1);
-  });
-  it('a quick-fraction after 5 3 builds 5 3 1/2', () => {
-    const t = toks('5 3');
-    const all = [...t, ...value(quickFractionTokens(t, '1/2'))];
-    closeRel(value(evaluateTokens(all)).value, 63.5, 1e-12);
   });
   it('inside parentheses and with operators', () => {
     expectQty('(5 3) × 2', 126, 1);

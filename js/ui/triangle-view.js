@@ -6,7 +6,7 @@
 
 import { solveTriangle, solveRight } from '../core/triangle.js';
 import { BOX_KEYS, enteredKeys, boxStates } from '../core/triangle-entry.js';
-import { textToTokens, tokensToText, quickFractionTokens } from '../core/tokens.js';
+import { textToTokens } from '../core/tokens.js';
 import { evaluateTokens } from '../core/evaluate.js';
 import { parseAngle, formatAngle, formatDegrees, formatDms, radToDeg, TAN_LIMIT } from '../core/angle.js';
 import { formatQuantity, formatDecimal } from '../core/format.js';
@@ -478,33 +478,22 @@ export function mountTriangle(store, root, onSend) {
     if ((e.key === 'Enter' || e.key === ' ') && onTag(e)) e.preventDefault();
   });
 
-  const renderKeys = () => {
-    const fractions = getState().settings.quickFractions;
-    keys.replaceChildren(
-      ...[...MARKS.map(([text, name]) => ({ text, name })), ...fractions.map((f) => ({ text: f, name: `Insert ${f}` }))].map(({ text, name }) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.dataset.ins = text;
-        b.textContent = text;
-        b.setAttribute('aria-label', name);
-        return b;
-      }),
-    );
-  };
-  renderKeys();
+  keys.replaceChildren(
+    ...MARKS.map(([text, name]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.ins = text;
+      b.textContent = text;
+      b.setAttribute('aria-label', name);
+      return b;
+    }),
+  );
 
   /** @param {string} text */
   const insert = (text) => {
     const input = active ?? inputOf(modeNow(), FIELDS[modeNow()][0].key);
     const [start, end] = [input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length];
-    let add = text;
-    if (/^\d+\/\d+$/.test(text)) {
-      const before = textToTokens(straighten(input.value.slice(0, start)));
-      const q = quickFractionTokens(before.ok ? before.value : [], text);
-      if (q.ok) add = (q.value[0]?.t === 'space' ? ' ' : '') + tokensToText(q.value);
-    } else if (text === 'pitch') {
-      add = ' pitch';
-    }
+    const add = text === 'pitch' ? ' pitch' : text;
     input.focus();
     input.setRangeText(add, start, end, 'end');
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -629,7 +618,6 @@ export function mountTriangle(store, root, onSend) {
 
   store.subscribe((s, prev) => {
     if (s.settings === prev.settings) return;
-    if (s.settings.quickFractions !== prev.settings.quickFractions) renderKeys();
     update();
   });
   update();

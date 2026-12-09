@@ -13,7 +13,6 @@
  * @typedef {{
  *   readonly precision: FractionPrecision,
  *   readonly defaultFormat: DisplayFormat,
- *   readonly quickFractions: readonly string[],
  *   readonly angleFormat: AngleFormat,
  *   readonly convertCategory: UnitCategory,
  * }} Settings

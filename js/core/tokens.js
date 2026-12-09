@@ -1,6 +1,6 @@
 // @ts-check
-// Token helpers: keyboard text <-> tokens, display text, the fraction-bar-vs-division rule, and the
-// quick-fraction entry rule. Used by the keyboard module, the keypad and the tests.
+// Token helpers: keyboard text <-> tokens, display text, and the fraction-bar-vs-division rule.
+// Used by the keyboard module, the keypad and the tests.
 
 import { ok, err } from './types.js';
 
@@ -230,45 +230,4 @@ export function isFractionBar(tokens, i) {
   if (after.t === 'dot' || after.t === 'post' || after.t === 'frac') return false;
   if (after.t === 'unit' && after.u !== 'in') return false;
   return true;
-}
-
-/**
- * Whether the tokens end in an integer that a quick-fraction key should attach to as a mixed number:
- * a digit run with no `.` before it, that is not a denominator and not already the numerator of a
- * mixed number. After `5 3` (feet then inches by space) the 3 is inches, so a fraction may follow:
- * `5 3 1/2`.
- * @param {readonly Token[]} tokens
- * @returns {boolean}
- */
-function endsInMixableInteger(tokens) {
-  const start = digitRunStart(tokens, tokens.length);
-  if (start < 0) return false;
-  const before = tokens[start - 1];
-  if (before && (before.t === 'dot' || before.t === 'frac')) return false;
-  if (before && before.t === 'space' && tokens[start - 2]?.t === 'digit') {
-    const feetStart = digitRunStart(tokens, start - 1);
-    const beforeFeet = tokens[feetStart - 1];
-    return !(beforeFeet && (beforeFeet.t === 'dot' || beforeFeet.t === 'frac' || beforeFeet.t === 'space'));
-  }
-  return true;
-}
-
-/**
- * Tokens a quick-fraction key appends: `space digits frac digits` right after an integer (forming a
- * mixed number), `digits frac digits` anywhere else.
- * @param {readonly Token[]} tokens current expression
- * @param {string} fraction like "3/8"
- * @returns {Result<Token[]>}
- */
-export function quickFractionTokens(tokens, fraction) {
-  const m = /^(\d+)\/(\d+)$/.exec(fraction);
-  if (!m) return err(`'${fraction}' is not a fraction`);
-  if (Number(m[2]) === 0) return err("Fraction denominator can't be zero");
-  /** @type {Token[]} */
-  const out = [];
-  if (endsInMixableInteger(tokens)) out.push({ t: 'space' });
-  for (const d of m[1]) out.push({ t: 'digit', d });
-  out.push({ t: 'frac' });
-  for (const d of m[2]) out.push({ t: 'digit', d });
-  return ok(out);
 }

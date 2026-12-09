@@ -52,20 +52,15 @@ const oneOf = (x, list) => typeof x === 'string' && list.includes(x);
 /** @param {unknown} q */
 const isQuantity = (q) => isObject(q) && isNumber(q.value) && Number.isInteger(q.dim);
 
-/** @param {unknown} s @returns {boolean} */
-const isFraction = (s) => typeof s === 'string' && /^\d+\/\d+$/.test(s) && Number(s.split('/')[1]) > 0;
-
 /**
  * @param {unknown} data
  * @returns {Settings}
  */
 export function cleanSettings(data) {
   const d = isObject(data) ? data : {};
-  const fractions = Array.isArray(d.quickFractions) ? d.quickFractions.filter(isFraction) : null;
   return {
     precision: isFractionPrecision(d.precision) ? d.precision : DEFAULT_SETTINGS.precision,
     defaultFormat: oneOf(d.defaultFormat, FORMATS) ? /** @type {Settings['defaultFormat']} */ (d.defaultFormat) : DEFAULT_SETTINGS.defaultFormat,
-    quickFractions: fractions ?? DEFAULT_SETTINGS.quickFractions,
     angleFormat: oneOf(d.angleFormat, ANGLES) ? /** @type {Settings['angleFormat']} */ (d.angleFormat) : DEFAULT_SETTINGS.angleFormat,
     convertCategory: oneOf(d.convertCategory, CATEGORIES)
       ? /** @type {Settings['convertCategory']} */ (d.convertCategory)

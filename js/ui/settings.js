@@ -1,18 +1,13 @@
 // @ts-check
-// Settings: precision, default display format, quick-fraction keys, angle format, and JSON
+// Settings: precision, default display format, angle format, and JSON
 // export/import. Controls apply as soon as they change; import asks for confirmation first.
 
-import { parseQuickFraction } from '../core/fraction.js';
-import { err } from '../core/types.js';
 import { cleanSettings, serializeExport, parseImport } from '../state/storage.js';
-import { query, hit } from './dom.js';
+import { query } from './dom.js';
 
 /** @typedef {import('../state/actions.js').AppStore} AppStore */
 /** @typedef {import('../state/actions.js').State} State */
 /** @typedef {import('../state/actions.js').Data} Data */
-
-/** The keypad row has room for this many quick-fraction keys on the narrowest phone. */
-const MAX_QUICK = 6;
 
 /**
  * @param {Data} d
@@ -50,9 +45,6 @@ export function mountSettings(store, root) {
   const precision = query('#st-precision', HTMLSelectElement, root);
   const format = query('#st-format', HTMLSelectElement, root);
   const angle = query('#st-angle', HTMLSelectElement, root);
-  const fractions = query('#st-fractions', HTMLUListElement, root);
-  const fractionInput = query('#st-newfrac', HTMLInputElement, root);
-  const fractionMsg = query('#st-fracmsg', HTMLElement, root);
   const fileInput = query('#st-file', HTMLInputElement, root);
   const dataMsg = query('#st-msg', HTMLElement, root);
   const confirm = query('#import-dialog', HTMLDialogElement);
@@ -66,20 +58,6 @@ export function mountSettings(store, root) {
     precision.value = String(settings.precision);
     format.value = settings.defaultFormat;
     angle.value = settings.angleFormat;
-    fractions.replaceChildren(
-      ...settings.quickFractions.map((f) => {
-        const li = document.createElement('li');
-        const label = document.createElement('span');
-        label.textContent = f;
-        const remove = document.createElement('button');
-        remove.type = 'button';
-        remove.dataset.remove = f;
-        remove.textContent = 'Remove';
-        remove.setAttribute('aria-label', `Remove ${f}`);
-        li.append(label, remove);
-        return li;
-      }),
-    );
   };
   render(getState());
   store.subscribe((s, prev) => {
@@ -96,24 +74,6 @@ export function mountSettings(store, root) {
     dispatch({ type: 'settings/update', patch: { precision: next.precision, defaultFormat: next.defaultFormat, angleFormat: next.angleFormat } });
   };
   for (const select of [precision, format, angle]) select.addEventListener('change', choose);
-
-  /** @param {readonly string[]} quickFractions */
-  const setFractions = (quickFractions) => dispatch({ type: 'settings/update', patch: { quickFractions } });
-
-  query('#st-addfrac', HTMLButtonElement, root).addEventListener('click', () => {
-    const current = getState().settings.quickFractions;
-    const r = current.length >= MAX_QUICK ? err(`The keypad has room for ${MAX_QUICK} quick fractions`) : parseQuickFraction(fractionInput.value, current);
-    fractionMsg.textContent = r.ok ? '' : r.error;
-    if (!r.ok) return;
-    setFractions([...current, r.value]);
-    fractionInput.value = '';
-  });
-  fractions.addEventListener('click', (e) => {
-    const remove = hit(e, '[data-remove]')?.dataset.remove;
-    if (remove === undefined) return;
-    fractionMsg.textContent = '';
-    setFractions(getState().settings.quickFractions.filter((f) => f !== remove));
-  });
 
   query('#st-export', HTMLButtonElement, root).addEventListener('click', async () => {
     const { settings, history, registers } = getState();

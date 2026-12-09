@@ -22,7 +22,6 @@ import { formatAngle } from '../core/angle.js';
 export const DEFAULT_SETTINGS = Object.freeze({
   precision: 16,
   defaultFormat: 'ftInFrac',
-  quickFractions: Object.freeze(['1/2', '1/4', '1/8', '1/16']),
   angleFormat: 'deg',
   convertCategory: 'length',
 });

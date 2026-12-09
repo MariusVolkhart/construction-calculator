@@ -88,16 +88,8 @@
     &:not([data-state="error"]) #msg { display: none; }
   }
 
-  .quick {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    gap: var(--gap);
-  }
-  .keypad, .quick {
-    touch-action: none;
-  }
   .keypad {
+    touch-action: none;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     grid-template-rows: repeat(6, minmax(0, 1fr));
@@ -105,7 +97,7 @@
 
     .eq { grid-column: 5; grid-row: 5 / span 2; }
   }
-  :is(.keypad, .quick) button {
+  .keypad button {
     --key: var(--key-num);
     --fg: var(--label);
     background: var(--key);
@@ -133,11 +125,6 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-  }
-  .quick button {
-    --key: color-mix(in srgb, var(--blue) 14%, var(--bg-2));
-    --fg: var(--blue);
-    font-size: 1.1rem;
   }
 
   .panel {

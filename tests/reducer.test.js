@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { reduce, initialState, valueText, DEFAULT_SETTINGS, lastCalculation, lastRegister } from '../js/state/reducer.js';
-import { textToTokens, tokensToText, quickFractionTokens } from '../js/core/tokens.js';
+import { textToTokens, tokensToText } from '../js/core/tokens.js';
 import { must, value } from './helpers.js';
 
 /** @typedef {import('../js/state/reducer.js').State} State */
@@ -229,10 +229,9 @@ describe('backspace undoes the last edit', () => {
     assert.equal(shown(send(base, NEG, NEG, BACK)), '3 + −16');
   });
 
-  it('a quick-fraction key (one multi-token input) is undone in one press', () => {
+  it('a multi-token input (a space and a fraction typed as one action) is undone in one press', () => {
     const base = type(fresh(), `3' 6`);
-    const frac = { type: 'calc/input', tokens: value(quickFractionTokens(base.calc.tokens, '3/8')) };
-    const withFrac = reduce(base, /** @type {Action} */ (frac));
+    const withFrac = type(base, ' 3/8');
     assert.equal(shown(withFrac), `3' 6 3/8`);
     assert.equal(shown(reduce(withFrac, BACK)), `3' 6`);
   });
@@ -505,7 +504,6 @@ describe('settings', () => {
     assert.deepEqual(fresh().settings, {
       precision: 16,
       defaultFormat: 'ftInFrac',
-      quickFractions: ['1/2', '1/4', '1/8', '1/16'],
       angleFormat: 'deg',
       convertCategory: 'length',
     });
@@ -518,12 +516,11 @@ describe('settings', () => {
     assert.equal(s.settings.defaultFormat, 'ftInFrac');
     const t = reduce(s, {
       type: 'settings/update',
-      patch: { defaultFormat: 'decIn', quickFractions: ['1/2', '3/4'], angleFormat: 'pitch' },
+      patch: { defaultFormat: 'decIn', angleFormat: 'pitch' },
     });
     assert.deepEqual(t.settings, {
       precision: 32,
       defaultFormat: 'decIn',
-      quickFractions: ['1/2', '3/4'],
       angleFormat: 'pitch',
       convertCategory: 'length',
     });

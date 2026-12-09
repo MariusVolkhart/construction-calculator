@@ -50,10 +50,9 @@
   }
   .calc {
     --keypad-h: clamp(15rem, 58dvh, 34rem);
-    --quick-h: 2.6rem;
     --pad-gap: 0.5rem;
     --pad-end: 0.75rem;
-    --tape-h: calc(var(--keypad-h) + var(--quick-h) + var(--pad-gap) + var(--pad-end));
+    --tape-h: calc(var(--keypad-h) + var(--pad-gap) + var(--pad-end));
     display: flex;
     flex-direction: column-reverse;
     min-height: 0;
@@ -91,7 +90,6 @@
     }
   }
   .display { flex: 1 1 6rem; }
-  .quick { flex: none; height: var(--quick-h); }
   .keypad { flex: none; height: var(--keypad-h); }
 
   @media (orientation: landscape) and (max-height: 500px) {
@@ -99,11 +97,10 @@
     .pad {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-rows: minmax(0, 1fr);
       column-gap: 0.75rem;
     }
     .display { grid-area: 1 / 1; }
-    .quick { grid-area: 2 / 1; }
-    .keypad { grid-area: 1 / 2 / 3 / 3; height: 100%; }
+    .keypad { grid-area: 1 / 2; height: 100%; }
   }
 }

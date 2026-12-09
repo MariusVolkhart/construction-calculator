@@ -60,13 +60,6 @@ describe('keypad key sequences', () => {
     pressKey(store, 'back');
     assert.equal(tokensToText(store.getState().calc.tokens), '5 + 16');
   });
-
-  it('a quick-fraction key is undone in one press', () => {
-    const store = pressed('3', 'ft', '6', 'q3/8');
-    assert.equal(tokensToText(store.getState().calc.tokens), `3' 6 3/8`);
-    pressKey(store, 'back');
-    assert.equal(tokensToText(store.getState().calc.tokens), `3' 6`);
-  });
 });
 
 describe('the single / key (frac)', () => {
@@ -123,13 +116,6 @@ describe('feet then inches by space', () => {
     assert.deepEqual(calc.q, { value: 117, dim: 1 });
     assert.equal(formatQuantity(must(calc.q), 'ftInFrac', settings.precision).text, `9' 9"`);
     assert.equal(history[0].resultText, `9' 9"`);
-  });
-
-  it('5 ␣ 3 [1/2] = is 63.5 in: the quick-fraction key appends a space and the fraction', () => {
-    const store = pressed('5', 'space', '3', 'q1/2', 'eq');
-    assert.equal(tokensToText(store.getState().calc.tokens), '5 3 1/2');
-    assert.equal(store.getState().calc.error, null);
-    assert.deepEqual(store.getState().calc.q, { value: 63.5, dim: 1 });
   });
 
   it('5 ␣ 3 ␣ 1 / 2 = (all typed) is 63.5 in, and 5 ␣ 3 / 16 = is still the mixed number 5.1875', () => {

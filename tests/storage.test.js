@@ -77,12 +77,12 @@ describe('loadState', () => {
 
   it('repairs invalid fields and drops invalid items, keeping the rest', () => {
     const s = fakeStorage({
-      'cc.settings': slice({ precision: 3, defaultFormat: 'decIn', quickFractions: ['1/2', 'x', '1/0', 5], angleFormat: 'bogus' }),
+      'cc.settings': slice({ precision: 3, defaultFormat: 'decIn', angleFormat: 'bogus' }),
       'cc.history': slice([entry, { ...entry, id: 7 }, { ...entry, result: { value: NaN, dim: 1 } }, null]),
       'cc.registers': slice([register, { id: 'r2', label: '', value: { kind: 'quantity', q: { value: 1 } } }]),
     });
     const loaded = loadState(s);
-    assert.deepEqual(loaded.settings, { ...DEFAULT_SETTINGS, defaultFormat: 'decIn', quickFractions: ['1/2'] });
+    assert.deepEqual(loaded.settings, { ...DEFAULT_SETTINGS, defaultFormat: 'decIn' });
     assert.deepEqual(loaded.history, [entry]);
     assert.deepEqual(loaded.registers, [register]);
   });
@@ -97,13 +97,28 @@ describe('loadState', () => {
     loadState(s);
     assert.deepEqual(s.writes, []);
   });
+
+  it('loads settings stored with the removed quickFractions field, ignoring it and rewriting nothing', () => {
+    const stored = slice({ precision: 8, defaultFormat: 'decIn', quickFractions: ['1/2', '3/8'], angleFormat: 'dms', convertCategory: 'torque' }, 2);
+    const s = fakeStorage({ 'cc.settings': stored });
+    const loaded = loadState(s);
+    assert.deepEqual(loaded.settings, { precision: 8, defaultFormat: 'decIn', angleFormat: 'dms', convertCategory: 'torque' });
+    assert.ok(!('quickFractions' in loaded.settings));
+    assert.deepEqual(s.writes, []);
+    assert.equal(s.data.get('cc.settings'), stored);
+  });
 });
 
 describe('settings schema v2 (convertCategory)', () => {
-  const v1 = { precision: 32, defaultFormat: 'decIn', quickFractions: ['1/2'], angleFormat: 'pitch' };
+  const v1 = { precision: 32, defaultFormat: 'decIn', angleFormat: 'pitch' };
 
   it('migrates v1 settings by adding the default category and keeping every other field', () => {
     const loaded = loadState(fakeStorage({ 'cc.settings': slice(v1, 1) }));
+    assert.deepEqual(loaded.settings, { ...v1, convertCategory: 'length' });
+  });
+
+  it('migrates v1 settings that carry the removed quickFractions field, dropping it', () => {
+    const loaded = loadState(fakeStorage({ 'cc.settings': slice({ ...v1, quickFractions: ['1/2'] }, 1) }));
     assert.deepEqual(loaded.settings, { ...v1, convertCategory: 'length' });
   });
 
@@ -191,7 +206,7 @@ describe('createPersister', () => {
     const s = fakeStorage();
     const persist = createPersister(s, initialState());
     let state = initialState();
-    state = reduce(state, { type: 'settings/update', patch: { precision: 8, quickFractions: ['1/2', '3/4'] } });
+    state = reduce(state, { type: 'settings/update', patch: { precision: 8 } });
     state = reduce(state, { type: 'registers/add', id: 'r1', label: 'Wall', value: register.value });
     state = reduce(state, { type: 'calc/input', tokens: [{ t: 'digit', d: '5' }, { t: 'unit', u: 'ft' }] });
     state = reduce(state, { type: 'calc/evaluate', id: 'h1', timestamp: 5 });
@@ -248,7 +263,7 @@ describe('getStorage', () => {
 describe('export and import', () => {
   /** @type {import('../js/state/actions.js').Data} */
   const data = {
-    settings: { precision: 32, defaultFormat: 'decIn', quickFractions: ['1/2', '3/8'], angleFormat: 'dms', convertCategory: 'torque' },
+    settings: { precision: 32, defaultFormat: 'decIn', angleFormat: 'dms', convertCategory: 'torque' },
     history: [
       {
         id: 'h1',
@@ -278,6 +293,22 @@ describe('export and import', () => {
 
   it('round-trips unchanged', () => {
     assert.deepEqual(value(parseImport(serializeExport(data))), data);
+  });
+
+  it('does not export the removed quickFractions field', () => {
+    const file = JSON.parse(serializeExport({ ...data, settings: initialState().settings }));
+    assert.deepEqual(Object.keys(file.settings).sort(), ['angleFormat', 'convertCategory', 'defaultFormat', 'precision']);
+  });
+
+  it('imports a file that still has quickFractions, ignoring the field, at v1 and v2', () => {
+    for (const version of [1, 2]) {
+      const file = JSON.parse(serializeExport(data));
+      file.schema.settings = version;
+      file.settings.quickFractions = ['1/2', '3/8'];
+      const got = value(parseImport(json(file)));
+      assert.deepEqual(got.settings, { ...data.settings, convertCategory: version === 1 ? 'length' : 'torque' });
+      assert.ok(!('quickFractions' in got.settings));
+    }
   });
 
   it('keeps the converter category through export and import', () => {
