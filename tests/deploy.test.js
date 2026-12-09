@@ -66,6 +66,15 @@ describe('service worker precache list', () => {
     const source = readFileSync(join(root, 'sw.js'), 'utf8');
     assert.match(source, /const CACHE = 'cc-v\d+';/);
   });
+
+  it('is cc-v5, so clients drop the previous files', () => {
+    assert.match(readFileSync(join(root, 'sw.js'), 'utf8'), /const CACHE = 'cc-v5';/);
+  });
+
+  it('fetches every precached asset past the HTTP cache, which the host lets hold files for 10 minutes', () => {
+    const source = readFileSync(join(root, 'sw.js'), 'utf8');
+    assert.match(source, /cache\.addAll\(ASSETS\.map\(\(u\) => new Request\(u, \{ cache: 'reload' \}\)\)\)/);
+  });
 });
 
 describe('manifest and head', () => {

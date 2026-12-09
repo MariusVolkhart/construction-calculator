@@ -45,6 +45,20 @@
     min-height: 0;
     text-align: end;
     padding: 0 0.25rem;
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0.15rem 0 auto;
+      margin-inline: auto;
+      width: 2.25rem;
+      height: 0.3rem;
+      border-radius: 0.15rem;
+      background: color-mix(in srgb, var(--label) 30%, transparent);
+      pointer-events: none;
+      @container app (width >= 694px) { display: none; }
+    }
 
     .last {
       flex: none;
@@ -113,6 +127,7 @@
     }
     &.fn { --key: var(--key-fn); font-size: 1.1rem; }
     &.op { --key: color-mix(in srgb, var(--orange) 22%, var(--key-num)); --fg: var(--orange); font-size: 1.5rem; }
+    &.op.word { font-size: 1.1rem; }
     &.eq { --key: var(--orange); --fg: #fff; font-size: 1.6rem; }
   }
   #rcl {
@@ -125,6 +140,10 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+  }
+  #rcl:disabled {
+    opacity: 1;
+    span { color: var(--label-2); }
   }
 
   .panel {
@@ -144,6 +163,19 @@
       justify-content: flex-end;
       gap: 1rem;
       button { color: var(--blue); padding: 0.4rem 0.25rem; }
+    }
+    .navbar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      h2 { font: -apple-system-headline; text-align: center; }
+      button {
+        min-width: max(44px, 2.75rem);
+        min-height: max(44px, 2.75rem);
+        padding-inline: 0.25rem;
+        &.danger { justify-self: start; text-align: start; }
+        &.plus { justify-self: end; color: var(--blue); font-size: 1.75rem; line-height: 1; }
+      }
     }
     .empty {
       color: var(--label-2);
@@ -210,22 +242,35 @@
     .what { grid-column: 1 / -1; color: var(--label-2); overflow-wrap: anywhere; }
     .res { font-weight: 600; overflow-wrap: anywhere; &::before { content: "= "; } }
     time { color: var(--label-2); }
-    .more { color: var(--blue); padding: 0.75rem; align-self: stretch; }
+    .more { color: var(--blue); padding: 0.75rem; align-self: stretch; min-width: max(44px, 2.75rem); min-height: max(44px, 2.75rem); }
     .del {
       flex: 0 0 5rem;
       scroll-snap-align: end;
       background: var(--red);
       color: #fff;
     }
+    &[data-menu-open] .more { anchor-name: --menu-anchor; }
   }
 
   .reg {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) repeat(4, auto);
-    align-items: center;
-    gap: 0.15rem 0.5rem;
-    padding: 0.5rem 0.75rem;
-
+    &[data-dragging] {
+      position: relative;
+      z-index: 1;
+      background: var(--bg-2);
+      box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 0.3);
+      transform: scale(1.03);
+      @media (prefers-reduced-motion: no-preference) {
+        transition: transform 0.15s var(--ease), box-shadow 0.15s;
+      }
+    }
+    .front {
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0.15rem 0.5rem;
+      padding: 0.5rem 0.75rem;
+    }
     .name {
       grid-column: 1 / -1;
       min-width: 0;
@@ -235,7 +280,7 @@
       &::placeholder { color: var(--label-2); font-weight: 400; }
     }
     .value { text-align: start; overflow-wrap: anywhere; &:active { background: var(--fill); } }
-    button:not(.value) { color: var(--blue); padding: 0.4rem; }
+    button[data-a="over"] { color: var(--blue); padding: 0.4rem; }
   }
 
   .menu {
@@ -260,6 +305,27 @@
       &:active { background: var(--fill); }
       & + button { border-top: 0.5px solid var(--separator); }
     }
+  }
+
+  dialog.menu {
+    margin: 0;
+    inset: auto;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.25);
+    position-anchor: --menu-anchor;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block;
+
+    &[open] {
+      display: grid;
+      opacity: 1;
+      transform: none;
+      @starting-style { opacity: 0; transform: scale(0.95); }
+    }
+    &::backdrop { background: transparent; }
+    button:focus-visible { outline-offset: -2px; }
   }
 
   .sheet {

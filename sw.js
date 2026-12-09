@@ -1,10 +1,12 @@
 // @ts-check
 // Offline cache worker. Bump CACHE on every deploy so clients drop the old files; tests/deploy.test.js
-// checks that ASSETS lists exactly the deploy set (sw.js itself is not cached).
+// checks that ASSETS lists exactly the deploy set (sw.js itself is not cached). The install step
+// bypasses the HTTP cache ('reload'): the host lets files sit there for 10 minutes, so a plain fetch
+// right after a deploy could precache the previous version.
 
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
-const CACHE = 'cc-v4';
+const CACHE = 'cc-v5';
 
 const ASSETS = [
   './',
@@ -52,7 +54,7 @@ const ASSETS = [
 ];
 
 sw.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => sw.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => sw.skipWaiting()));
 });
 
 sw.addEventListener('activate', (event) => {

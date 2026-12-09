@@ -21,8 +21,8 @@ const length = (inches) => ({ kind: 'quantity', q: { value: inches, dim: 1 }, fo
 const store = (state, id, inches) => reduce(state, { type: 'registers/add', id, label: '', value: length(inches) });
 
 describe('recallFace', () => {
-  it('is empty, disabled and named "Recall" when there are no registers', () => {
-    assert.deepEqual(recallFace(initialState()), { text: '', label: 'Recall', disabled: true });
+  it('reads "RCL", disabled and named "Recall" when there are no registers', () => {
+    assert.deepEqual(recallFace(initialState()), { text: 'RCL', label: 'Recall', disabled: true });
   });
 
   it('shows the last register and names it, with the value in the accessible name', () => {
@@ -48,8 +48,8 @@ describe('recallFace', () => {
     assert.equal(recallFace(s).label, `Recall 1"`);
   });
 
-  it('is empty again once the registers are cleared', () => {
+  it('reads "RCL" again once the registers are cleared', () => {
     const s = reduce(store(initialState(), 'a', 24), { type: 'registers/clear' });
-    assert.deepEqual(recallFace(s), { text: '', label: 'Recall', disabled: true });
+    assert.deepEqual(recallFace(s), { text: 'RCL', label: 'Recall', disabled: true });
   });
 });

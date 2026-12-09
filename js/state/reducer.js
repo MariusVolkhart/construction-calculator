@@ -15,6 +15,7 @@ import { formatAngle } from '../core/angle.js';
 /** @typedef {import('./actions.js').Data} Data */
 /** @typedef {import('./actions.js').Settings} Settings */
 /** @typedef {import('../core/types.js').Token} Token */
+/** @typedef {import('../core/types.js').Quantity} Quantity */
 /** @typedef {import('../core/types.js').StoredValue} StoredValue */
 /** @typedef {import('../core/types.js').DisplayFormat} DisplayFormat */
 
@@ -110,6 +111,28 @@ export function currentValue(state) {
   return state.calc.q ? { kind: 'quantity', q: state.calc.q, format: formatOf(state) } : null;
 }
 
+/** Token types that leave an expression unfinished when it ends in one of them. */
+const UNFINISHED = new Set(['op', 'frac', 'dot', 'lparen', 'func', 'neg', 'space']);
+
+/**
+ * The value the result line shows. It is `calc.q` when the expression is complete; while the
+ * expression ends in an unfinished tail (an operator, `/`, `.`, `(`, `√(` or a unary minus) it is
+ * the value of the expression without that tail, so `8 +` shows 8 and `8 + 3 ×` shows 11. Null (shown
+ * as 0) only when nothing evaluates. Display only: `calc.q` stays null for an incomplete expression,
+ * so STO, `=` and the Convert prefill are unaffected.
+ * @param {State} state
+ * @returns {Quantity | null}
+ */
+export function displayQuantity(state) {
+  const { calc } = state;
+  if (calc.q) return calc.q;
+  let end = calc.tokens.length;
+  while (end > 0 && UNFINISHED.has(calc.tokens[end - 1].t)) end--;
+  if (end === 0 || end === calc.tokens.length) return null;
+  const r = evaluateTokens(calc.tokens.slice(0, end));
+  return r.ok ? r.value : null;
+}
+
 /**
  * The calculation shown above the current entry: the newest history entry while the entry is
  * uncommitted. Right after `=` it is null, because the result on the display is that calculation.
@@ -190,6 +213,38 @@ function edit(state, tokens) {
   if (unchanged) return withTokens(state, tokens, calc.undo);
   const { tokens: before, q, committed, format } = calc;
   return withTokens(state, tokens, [...calc.undo, { tokens: before, q, error: null, committed, format }]);
+}
+
+/**
+ * `ft` or `in` as the only key of an input, else null.
+ * @param {readonly Token[]} tokens
+ * @returns {'ft' | 'in' | null}
+ */
+function lengthKey(tokens) {
+  const keys = tokens.filter((t) => t.t !== 'space');
+  const key = keys[0];
+  return keys.length === 1 && key.t === 'unit' && (key.u === 'ft' || key.u === 'in') ? key.u : null;
+}
+
+/**
+ * ft or in right after `=`: a dimensionless result becomes that many feet or inches, as a new
+ * committed value the next operator continues from. The history entry is not touched, and backspace
+ * restores the dimensionless result. A result that already has a dimension is left alone.
+ * @param {State} state a committed state with a result
+ * @param {'ft' | 'in'} unit
+ * @returns {State}
+ */
+function applyUnit(state, unit) {
+  const { calc, settings } = state;
+  const result = /** @type {Quantity} */ (calc.q);
+  if (result.dim !== 0) return state;
+  const q = { value: unit === 'ft' ? result.value * 12 : result.value, dim: 1 };
+  const format = formatOf(state);
+  const v = /** @type {const} */ ({ kind: 'quantity', q, format });
+  const label = formatQuantity(q, format, settings.precision).text;
+  const { tokens, committed } = calc;
+  const before = { tokens, q: result, error: null, committed, format: calc.format };
+  return { ...state, calc: { tokens: [{ t: 'value', v, label }], q, error: null, committed: true, format: calc.format, undo: [...calc.undo, before] } };
 }
 
 /**
@@ -307,6 +362,8 @@ const withRegisters = (state, registers) => (registers === state.registers ? sta
 export function reduce(state, action) {
   switch (action.type) {
     case 'calc/input': {
+      const unit = state.calc.committed && state.calc.q ? lengthKey(action.tokens) : null;
+      if (unit) return applyUnit(state, unit);
       const first = action.tokens.find((t) => t.t !== 'space');
       return enter(state, action.tokens, first?.t === 'op' || first?.t === 'post' || first?.t === 'frac');
     }
@@ -358,6 +415,15 @@ export function reduce(state, action) {
       if (i < 0 || j < 0 || j >= state.registers.length) return state;
       const next = [...state.registers];
       [next[i], next[j]] = [next[j], next[i]];
+      return { ...state, registers: next };
+    }
+    case 'registers/moveTo': {
+      const from = state.registers.findIndex((r) => r.id === action.id);
+      if (from < 0 || !Number.isInteger(action.index)) return state;
+      const to = Math.min(Math.max(action.index, 0), state.registers.length - 1);
+      if (to === from) return state;
+      const next = [...state.registers];
+      next.splice(to, 0, ...next.splice(from, 1));
       return { ...state, registers: next };
     }
     case 'registers/clear':

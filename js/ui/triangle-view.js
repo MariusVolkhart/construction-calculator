@@ -66,11 +66,12 @@ const MARKS = [
 ];
 
 /**
- * Typed text with typographic quotes (iOS smart punctuation) turned back into ' and ".
+ * Typed text with typographic quotes (iOS smart punctuation) turned back into ' and ", and a comma
+ * read as the decimal point.
  * @param {string} text
  * @returns {string}
  */
-const straighten = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+export const straighten = (text) => text.trim().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/,/g, '.');
 
 /**
  * @param {string} name

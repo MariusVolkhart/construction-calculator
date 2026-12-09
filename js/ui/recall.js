@@ -4,7 +4,7 @@
 
 import { lastRegister, valueText } from '../state/reducer.js';
 import { query } from './dom.js';
-import { watchLongPress } from './longpress.js';
+import { createClickSwallow, watchLongPress } from './longpress.js';
 
 /** @typedef {import('../state/actions.js').AppStore} AppStore */
 /** @typedef {import('../state/actions.js').State} State */
@@ -12,11 +12,12 @@ import { watchLongPress } from './longpress.js';
 /**
  * @param {State} state
  * @returns {{ text: string, label: string, disabled: boolean }} the key face, its accessible name,
- *   and whether it is unavailable; empty and disabled when there are no registers
+ *   and whether it is unavailable; with no registers it reads "RCL" and is disabled, and the
+ *   stylesheet dims the label of a disabled key
  */
 export function recallFace(state) {
   const register = lastRegister(state);
-  if (!register) return { text: '', label: 'Recall', disabled: true };
+  if (!register) return { text: 'RCL', label: 'Recall', disabled: true };
   const text = valueText(register.value, state.settings);
   return { text, label: `Recall ${text}`, disabled: false };
 }
@@ -41,9 +42,10 @@ export function mountRecall(store, button, openRegisters) {
     if (s.registers !== prev.registers || s.settings !== prev.settings) render(s);
   });
 
-  const press = watchLongPress(button);
-  button.addEventListener('click', () => {
-    if (press.consumeClick()) openRegisters();
-    else store.dispatch({ type: 'calc/recallLast' });
+  const swallow = createClickSwallow();
+  watchLongPress(button, undefined, () => {
+    openRegisters();
+    swallow.arm();
   });
+  button.addEventListener('click', () => store.dispatch({ type: 'calc/recallLast' }));
 }

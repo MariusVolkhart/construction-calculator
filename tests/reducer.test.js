@@ -1,8 +1,9 @@
 // @ts-check
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { reduce, initialState, valueText, DEFAULT_SETTINGS, lastCalculation, lastRegister } from '../js/state/reducer.js';
+import { reduce, initialState, valueText, DEFAULT_SETTINGS, lastCalculation, lastRegister, displayQuantity } from '../js/state/reducer.js';
 import { textToTokens, tokensToText } from '../js/core/tokens.js';
+import { formatQuantity } from '../js/core/format.js';
 import { must, value } from './helpers.js';
 
 /** @typedef {import('../js/state/reducer.js').State} State */
@@ -737,5 +738,188 @@ describe('STO, RCL and clearing registers', () => {
     assert.equal(cleared.history, s.history);
     assert.equal(cleared.calc, s.calc);
     assert.equal(reduce(cleared, { type: 'registers/clear' }), cleared);
+  });
+});
+
+describe('ft and in after = on a dimensionless result', () => {
+  const FT = /** @type {Action} */ ({ type: 'calc/input', tokens: [{ t: 'unit', u: 'ft' }] });
+  const IN = /** @type {Action} */ ({ type: 'calc/input', tokens: [{ t: 'unit', u: 'in' }] });
+  const PLUS = /** @type {Action} */ ({ type: 'calc/input', tokens: [{ t: 'op', op: '+' }] });
+  const eight = () => send(type(fresh(), '5 + 3'), EQ);
+
+  it('5 + 3 = then ft is 8 feet: 96 in, a length, still committed', () => {
+    const s = reduce(eight(), FT);
+    assert.deepEqual(s.calc.q, { value: 96, dim: 1 });
+    assert.equal(s.calc.committed, true);
+    assert.equal(s.calc.error, null);
+    assert.equal(formatQuantity(must(s.calc.q), s.calc.format ?? s.settings.defaultFormat, s.settings.precision).text, `8' 0"`);
+    assert.equal(shown(s), `8' 0"`);
+  });
+
+  it('5 + 3 = then in is 8 inches', () => {
+    const s = reduce(eight(), IN);
+    assert.deepEqual(s.calc.q, { value: 8, dim: 1 });
+    assert.equal(s.calc.committed, true);
+  });
+
+  it("the hardware ' and \" keys, which dispatch the same input, match", () => {
+    assert.deepEqual(type(eight(), "'").calc.q, { value: 96, dim: 1 });
+    assert.deepEqual(type(eight(), '"').calc.q, { value: 8, dim: 1 });
+  });
+
+  it('adds no history entry and leaves the recorded one alone', () => {
+    const done = eight();
+    const s = reduce(done, FT);
+    assert.equal(s.history, done.history);
+    assert.equal(s.history[0].resultText, '8');
+    assert.deepEqual(s.history[0].result, { value: 8, dim: 0 });
+  });
+
+  it('the next operator continues from the new value', () => {
+    const s = send(eight(), FT, PLUS, digit('4'), { type: 'calc/input', tokens: [{ t: 'unit', u: 'ft' }] });
+    assert.deepEqual(s.calc.q, { value: 144, dim: 1 });
+    assert.equal(s.calc.committed, false);
+  });
+
+  it('a result that is committed again after ft evaluates like a new value', () => {
+    const s = send(eight(), FT, { type: 'calc/evaluate', id: 'h2', timestamp: 2 });
+    assert.equal(s.history.length, 1);
+    assert.deepEqual(s.calc.q, { value: 96, dim: 1 });
+  });
+
+  it('backspace restores the dimensionless result, as after any first press', () => {
+    const done = eight();
+    const undone = send(done, FT, BACK);
+    assert.equal(undone.calc.committed, true);
+    assert.deepEqual(undone.calc.q, { value: 8, dim: 0 });
+    assert.deepEqual(undone.calc.tokens, done.calc.tokens);
+    assert.equal(undone.calc.format, done.calc.format);
+  });
+
+  it('ft then in does nothing the second time: the result is a length now', () => {
+    const once = reduce(eight(), FT);
+    assert.equal(reduce(once, IN), once);
+  });
+
+  it('after a length result, ft and in return the same state object', () => {
+    const done = send(type(fresh(), `3' + 4'`), EQ);
+    assert.equal(reduce(done, FT), done);
+    assert.equal(reduce(done, IN), done);
+  });
+
+  it('after an area result, ft and in return the same state object', () => {
+    const area = send(type(fresh(), `10' * 8'`), EQ);
+    assert.equal(area.calc.q?.dim, 2);
+    assert.equal(reduce(area, FT), area);
+    assert.equal(reduce(area, IN), area);
+  });
+
+  it('applies only after =: 5 ft before = still builds an expression', () => {
+    const s = send(type(fresh(), '5'), FT);
+    assert.deepEqual(s.calc.q, { value: 60, dim: 1 });
+    assert.equal(s.calc.committed, false);
+  });
+
+  it('with an empty calculator a unit key still starts an expression, as before', () => {
+    const s = reduce(fresh(), FT);
+    assert.equal(s.calc.committed, false);
+    assert.equal(shown(s), "'");
+  });
+});
+
+describe('displayQuantity: the result line while an expression is unfinished', () => {
+  /** @param {State} s @returns {number | null} inches^dim, or null when the display shows 0 */
+  const val = (s) => displayQuantity(s)?.value ?? null;
+
+  it('8 + shows 8, and the state keeps q null', () => {
+    const s = type(fresh(), '8 +');
+    assert.equal(s.calc.q, null);
+    assert.deepEqual(displayQuantity(s), { value: 8, dim: 0 });
+  });
+
+  it('5 + 3 = then + shows 8, the same line and expression as typing 8 + from scratch', () => {
+    const continued = send(type(fresh(), '5 + 3'), EQ, { type: 'calc/input', tokens: [{ t: 'op', op: '+' }] });
+    const scratch = type(fresh(), '8 +');
+    assert.equal(continued.calc.q, null);
+    assert.deepEqual(displayQuantity(continued), displayQuantity(scratch));
+    assert.equal(shown(continued), shown(scratch));
+    assert.equal(val(continued), 8);
+  });
+
+  it('8 + 3 × shows 11', () => {
+    assert.equal(val(type(fresh(), '8 + 3 *')), 11);
+  });
+
+  it('a trailing division bar, decimal point, parenthesis, square root or minus is dropped too', () => {
+    assert.equal(val(type(fresh(), '8 + 3 ÷')), 11);
+    assert.equal(val(type(fresh(), '8 + (')), 8);
+    assert.equal(val(send(type(fresh(), '8 +'), SQRT)), 8);
+    assert.equal(val(send(type(fresh(), '8 +'), NEG)), 8);
+    assert.equal(val(type(fresh(), '8 + 3 .')), 11);
+  });
+
+  it('a length keeps its unit: 3 ft + shows 3 ft', () => {
+    assert.deepEqual(displayQuantity(type(fresh(), `3' +`)), { value: 36, dim: 1 });
+  });
+
+  it('a complete expression shows its own result', () => {
+    const s = type(fresh(), '8 + 3');
+    assert.equal(displayQuantity(s), s.calc.q);
+    const done = send(s, EQ);
+    assert.equal(displayQuantity(done), done.calc.q);
+  });
+
+  it('is null (shown as 0) only when nothing evaluates', () => {
+    assert.equal(displayQuantity(fresh()), null);
+    assert.equal(displayQuantity(type(fresh(), '+')), null);
+    assert.equal(displayQuantity(type(fresh(), '(')), null);
+    assert.equal(displayQuantity(send(fresh(), SQRT)), null);
+    assert.equal(displayQuantity(send(fresh(), NEG)), null);
+    assert.equal(displayQuantity(type(fresh(), '1 ÷ 0 +')), null);
+  });
+
+  it('does not change what STO stores or = does', () => {
+    const s = type(fresh(), '8 +');
+    assert.equal(reduce(s, { type: 'calc/store', id: 'x' }).registers.length, 0);
+    assert.notEqual(reduce(s, EQ).calc.error, null);
+  });
+});
+
+describe('registers/moveTo', () => {
+  /** @param {string} id @returns {Action} */
+  const add = (id) => ({ type: 'registers/add', id, label: '', value: quantity(1, 1) });
+  const four = () => send(fresh(), add('a'), add('b'), add('c'), add('d'));
+  /** @param {State} s @returns {string} */
+  const order = (s) => s.registers.map((r) => r.id).join('');
+
+  it('moves a register to the index, shifting the ones in between', () => {
+    assert.equal(order(reduce(four(), { type: 'registers/moveTo', id: 'a', index: 2 })), 'bcad');
+    assert.equal(order(reduce(four(), { type: 'registers/moveTo', id: 'd', index: 0 })), 'dabc');
+    assert.equal(order(reduce(four(), { type: 'registers/moveTo', id: 'b', index: 3 })), 'acdb');
+    assert.equal(order(reduce(four(), { type: 'registers/moveTo', id: 'c', index: 1 })), 'acbd');
+  });
+
+  it('keeps every register unchanged', () => {
+    const s = four();
+    const moved = reduce(s, { type: 'registers/moveTo', id: 'a', index: 3 });
+    assert.deepEqual(moved.registers.find((r) => r.id === 'a'), s.registers[0]);
+  });
+
+  it('returns the same state when the register is already there, is unknown, or the index is not usable', () => {
+    const s = four();
+    assert.equal(reduce(s, { type: 'registers/moveTo', id: 'b', index: 1 }), s);
+    assert.equal(reduce(s, { type: 'registers/moveTo', id: 'zzz', index: 1 }), s);
+    assert.equal(reduce(s, { type: 'registers/moveTo', id: 'a', index: 1.5 }), s);
+    assert.equal(reduce(s, { type: 'registers/moveTo', id: 'a', index: NaN }), s);
+  });
+
+  it('clamps an index past either end', () => {
+    assert.equal(order(reduce(four(), { type: 'registers/moveTo', id: 'b', index: 99 })), 'acdb');
+    assert.equal(order(reduce(four(), { type: 'registers/moveTo', id: 'c', index: -4 })), 'cabd');
+  });
+
+  it('RCL follows the new order', () => {
+    const s = reduce(four(), { type: 'registers/moveTo', id: 'd', index: 0 });
+    assert.equal(lastRegister(s)?.id, 'c');
   });
 });

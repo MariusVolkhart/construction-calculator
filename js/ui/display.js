@@ -1,10 +1,11 @@
 // @ts-check
 // Last calculation, expression line, live result, rounding error and error message. The result is
-// formatted from state.calc.q; cycling the format never re-evaluates (see reducer).
+// formatted from displayQuantity (state.calc.q, or the expression without its unfinished tail);
+// cycling the format never re-evaluates (see reducer).
 
 import { tokensToText } from '../core/tokens.js';
 import { formatQuantity } from '../core/format.js';
-import { lastCalculation } from '../state/reducer.js';
+import { lastCalculation, displayQuantity } from '../state/reducer.js';
 import { query } from './dom.js';
 
 /** @typedef {import('../state/actions.js').AppStore} AppStore */
@@ -24,14 +25,15 @@ export function mountDisplay(store, root) {
   /** @param {State} state */
   const render = (state) => {
     const { calc, settings } = state;
-    const shown = calc.q ? formatQuantity(calc.q, calc.format ?? settings.defaultFormat, settings.precision) : null;
+    const q = displayQuantity(state);
+    const shown = q ? formatQuantity(q, calc.format ?? settings.defaultFormat, settings.precision) : null;
     const previous = lastCalculation(state);
     last.textContent = previous ? `${previous.expression} = ${previous.resultText}` : '';
     expr.textContent = tokensToText(calc.tokens);
     res.textContent = shown ? shown.text : '0';
     err.textContent = shown?.error ?? '';
     msg.textContent = calc.error ?? '';
-    root.dataset.state = calc.error ? 'error' : calc.committed ? 'done' : calc.q ? 'live' : 'empty';
+    root.dataset.state = calc.error ? 'error' : calc.committed ? 'done' : q ? 'live' : 'empty';
   };
   render(store.getState());
   store.subscribe((s, prev) => {

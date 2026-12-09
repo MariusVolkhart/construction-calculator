@@ -287,3 +287,16 @@ export function convert(value, fromUnitId, toUnitId) {
   }
   return ok(result + 0);
 }
+
+/** Units whose values can be negative (degrees F and C) or need marks (D°M′S″), so the decimal keypad cannot enter them. */
+const TEXT_ENTRY_IDS = new Set(['degF', 'degC']);
+
+/**
+ * The `inputmode` for the Convert value field when `unit` is the source unit: `decimal` (the iOS
+ * number pad) for plain numbers, `text` for the units that need a minus sign or ° ′ ″.
+ * @param {Unit} unit
+ * @returns {'decimal' | 'text'}
+ */
+export function valueInputMode(unit) {
+  return unit.parse || TEXT_ENTRY_IDS.has(unit.id) ? 'text' : 'decimal';
+}

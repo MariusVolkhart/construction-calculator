@@ -1,9 +1,9 @@
 // @ts-check
 // History (tape): tap inserts the result; long-press, right-click or the "..." button opens the
-// popover menu (copy, save to register, delete); swiping a row (CSS scroll-snap) reveals Delete.
+// menu (copy, save to register, delete); swiping a row (CSS scroll-snap) reveals Delete.
 
 import { query, hit, cloneTemplate, newId } from './dom.js';
-import { watchLongPress } from './longpress.js';
+import { createClickSwallow, watchLongPress } from './longpress.js';
 
 /** @typedef {import('../state/actions.js').AppStore} AppStore */
 /** @typedef {import('../state/actions.js').HistoryEntry} HistoryEntry */
@@ -16,7 +16,7 @@ import { watchLongPress } from './longpress.js';
 export function mountHistory(store, section, onInsert) {
   const { dispatch, getState } = store;
   const list = query('#history-list', HTMLUListElement, section);
-  const menu = query('#entry-menu', HTMLElement);
+  const menu = query('#entry-menu', HTMLDialogElement);
   const clearDialog = query('#clear-dialog', HTMLDialogElement);
   const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' });
 
@@ -38,12 +38,27 @@ export function mountHistory(store, section, onInsert) {
 
   /** @param {string | undefined} id */
   const openMenu = (id) => {
-    if (!id) return;
+    if (!id || menu.open) return;
     menu.dataset.id = id;
-    menu.showPopover();
+    const li = [...list.children].find((c) => c instanceof HTMLElement && c.dataset.id === id);
+    if (li instanceof HTMLElement) li.dataset.menuOpen = '';
+    menu.showModal();
   };
+  menu.addEventListener('close', () => {
+    for (const li of list.querySelectorAll('[data-menu-open]')) {
+      if (li instanceof HTMLElement) delete li.dataset.menuOpen;
+    }
+  });
 
-  const press = watchLongPress(list, '.entry');
+  const swallow = createClickSwallow();
+  let pressedId = '';
+  watchLongPress(list, '.entry', () => {
+    openMenu(pressedId);
+    swallow.arm();
+  });
+  list.addEventListener('pointerdown', (e) => {
+    pressedId = hit(e, 'li')?.dataset.id ?? '';
+  });
   list.addEventListener('contextmenu', (e) => {
     e.preventDefault();
     openMenu(hit(e, 'li')?.dataset.id);
@@ -52,10 +67,6 @@ export function mountHistory(store, section, onInsert) {
     const btn = hit(e, '[data-a]');
     const id = hit(e, 'li')?.dataset.id;
     if (!btn || !id) return;
-    if (press.consumeClick()) {
-      openMenu(id);
-      return;
-    }
     if (btn.dataset.a === 'insert') {
       dispatch({ type: 'calc/insertHistory', id });
       onInsert();
@@ -67,7 +78,7 @@ export function mountHistory(store, section, onInsert) {
     const action = hit(e, '[data-a]')?.dataset.a;
     const id = menu.dataset.id ?? '';
     const entry = getState().history.find((h) => h.id === id);
-    menu.hidePopover();
+    menu.close();
     if (!entry) return;
     if (action === 'copy') navigator.clipboard.writeText(entry.resultText).catch(() => {});
     else if (action === 'save') {

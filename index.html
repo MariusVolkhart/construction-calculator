@@ -40,22 +40,22 @@
         <button type="button" class="fn" data-k="sqrt" aria-label="Square root">√</button>
         <button type="button" class="fn" data-k="sq" aria-label="Square">x²</button>
         <button type="button" class="fn" data-k="sto" aria-label="Store in a register">STO</button>
-        <button type="button" class="fn" id="rcl" aria-label="Recall" disabled><span></span></button>
+        <button type="button" class="fn" id="rcl" aria-label="Recall" disabled><span>RCL</span></button>
         <button type="button" class="op" data-k="mul" aria-label="Multiply">×</button>
         <button type="button" data-k="7">7</button>
         <button type="button" data-k="8">8</button>
         <button type="button" data-k="9">9</button>
-        <button type="button" class="fn" data-k="ft" aria-label="Feet">ft</button>
+        <button type="button" class="op word" data-k="ft" aria-label="Feet">ft</button>
         <button type="button" class="op" data-k="sub" aria-label="Subtract">−</button>
         <button type="button" data-k="4">4</button>
         <button type="button" data-k="5">5</button>
         <button type="button" data-k="6">6</button>
-        <button type="button" class="fn" data-k="in" aria-label="Inches">in</button>
+        <button type="button" class="op word" data-k="in" aria-label="Inches">in</button>
         <button type="button" class="op" data-k="add" aria-label="Add">+</button>
         <button type="button" data-k="1">1</button>
         <button type="button" data-k="2">2</button>
         <button type="button" data-k="3">3</button>
-        <button type="button" class="fn" data-k="frac" aria-label="Fraction bar">/</button>
+        <button type="button" class="op" data-k="frac" aria-label="Fraction bar">/</button>
         <button type="button" class="eq" data-k="eq" aria-label="Equals">=</button>
         <button type="button" data-k="0">0</button>
         <button type="button" class="fn" data-k="space" aria-label="Space">␣</button>
@@ -69,7 +69,7 @@
     <div class="pane convert">
       <h2>Convert</h2>
       <label>Category <select id="cv-category"></select></label>
-      <label>Value <input id="cv-value" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+      <label>Value <input id="cv-value" type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
       <label>From <select id="cv-from"></select></label>
       <label>To <select id="cv-to"></select></label>
       <output id="cv-result" class="answer" for="cv-value cv-from cv-to"></output>
@@ -91,12 +91,12 @@
           <text x="38" y="45">a</text><text x="54" y="71">b</text><text x="70" y="45">c</text>
           <text x="86" y="72">A</text><text x="54" y="22">B</text><text x="22" y="72">C</text>
         </svg>
-        <input type="text" data-field="a" aria-label="Side a" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-        <input type="text" data-field="b" aria-label="Side b" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-        <input type="text" data-field="c" aria-label="Side c" placeholder="length" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-        <input type="text" data-field="A" aria-label="Angle A" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-        <input type="text" data-field="B" aria-label="Angle B" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
-        <input type="text" data-field="C" aria-label="Angle C" placeholder="angle" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" data-field="a" aria-label="Side a" placeholder="length" inputmode="decimal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" data-field="b" aria-label="Side b" placeholder="length" inputmode="decimal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" data-field="c" aria-label="Side c" placeholder="length" inputmode="decimal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" data-field="A" aria-label="Angle A" placeholder="angle" inputmode="decimal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" data-field="B" aria-label="Angle B" placeholder="angle" inputmode="decimal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" data-field="C" aria-label="Angle C" placeholder="angle" inputmode="decimal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
         <div class="actions">
           <button type="button" data-a="reg" aria-label="Fill the selected box from a register">Register</button>
           <button type="button" data-a="clear" aria-label="Clear the selected box">Clear</button>
@@ -161,7 +161,11 @@
       <p class="empty">No calculations yet.</p>
     </section>
     <section class="registers" aria-label="Registers">
-      <div class="bar"><button type="button" data-a="clear">Clear all</button><button type="button" data-a="add">Store result</button></div>
+      <div class="navbar">
+        <button type="button" class="danger" data-a="clear">Clear</button>
+        <h2>Registers</h2>
+        <button type="button" class="plus" data-a="add" aria-label="Store result">+</button>
+      </div>
       <ul id="register-list" class="list"></ul>
       <p class="empty">No registers yet. Store a result to keep it here.</p>
     </section>
@@ -174,11 +178,11 @@
   </nav>
 </div></div>
 
-<div id="entry-menu" class="menu" popover role="group" aria-label="Entry actions">
+<dialog id="entry-menu" class="menu" aria-label="Entry actions">
   <button type="button" data-a="copy">Copy</button>
   <button type="button" data-a="save">Save to register</button>
   <button type="button" data-a="del" class="danger">Delete</button>
-</div>
+</dialog>
 <dialog id="sheet" class="sheet" aria-label="Registers">
   <div class="surface">
     <form method="dialog"><button class="grabber" aria-label="Close registers"></button></form>
@@ -210,7 +214,7 @@
 
 <template id="tri-field">
   <div class="field">
-    <label><span class="name"></span><input type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
+    <label><span class="name"></span><input type="text" inputmode="decimal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
     <button type="button" data-a="reg">Register</button>
     <button type="button" data-a="clear">Clear</button>
   </div>
@@ -232,13 +236,15 @@
   </li>
 </template>
 <template id="register-row">
-  <li class="reg">
-    <input class="name" type="text" placeholder="Name (optional)" aria-label="Register name" maxlength="40" autocomplete="off" enterkeyhint="done">
-    <button type="button" class="value" data-a="insert"></button>
-    <button type="button" data-a="over" aria-label="Replace with current result">Replace</button>
-    <button type="button" data-a="up" aria-label="Move up">▲</button>
-    <button type="button" data-a="down" aria-label="Move down">▼</button>
-    <button type="button" data-a="del" aria-label="Delete register">✕</button>
+  <li class="swipe reg">
+    <div class="front">
+      <input class="name" type="text" placeholder="Name (optional)" aria-label="Register name" maxlength="40" autocomplete="off" enterkeyhint="done">
+      <button type="button" class="value" data-a="insert"></button>
+      <button type="button" data-a="over" aria-label="Replace with current result">Replace</button>
+      <button type="button" class="sr-only" data-a="up">Move up</button>
+      <button type="button" class="sr-only" data-a="down">Move down</button>
+    </div>
+    <button type="button" class="del" data-a="del" aria-label="Delete register">Delete</button>
   </li>
 </template>
 </body>

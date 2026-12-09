@@ -186,13 +186,13 @@ describe('the a⇄b and STO keys', () => {
 describe('index.html keypad', () => {
   const html = readFileSync(join(root, 'index.html'), 'utf8');
   const pad = /<div class="keypad"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? assert.fail('the keypad div exists');
-  // RCL's face is its register's value, so its text is empty in the markup.
+  // RCL's face is its register's value; with no registers the markup reads "RCL".
   const buttons = [...pad.matchAll(/<button\b([^>]*)>(.*?)<\/button>/g)].map((m) => ({ attrs: m[1], text: m[2].replace(/<[^>]*>/g, '') }));
 
   it('is 6 rows of 5 columns, in the user-chosen order, with = once for the last two rows', () => {
     const rows = [
       ['a⇄b', '(', ')', 'C', '⌫'],
-      ['√', 'x²', 'STO', '', '×'],
+      ['√', 'x²', 'STO', 'RCL', '×'],
       ['7', '8', '9', 'ft', '−'],
       ['4', '5', '6', 'in', '+'],
       ['1', '2', '3', '/', '='],
@@ -217,8 +217,15 @@ describe('index.html keypad', () => {
     const attrs = (/** @type {string} */ text) => buttons.find((b) => b.text === text)?.attrs ?? assert.fail(text);
     assert.match(attrs('a⇄b'), /data-k="swap"/);
     assert.match(attrs('STO'), /data-k="sto"/);
-    assert.match(attrs(''), /\bid="rcl"[^>]*\bdisabled\b|\bdisabled\b[^>]*\bid="rcl"/);
+    assert.match(attrs('RCL'), /\bid="rcl"[^>]*\bdisabled\b|\bdisabled\b[^>]*\bid="rcl"/);
     assert.match(attrs('='), /data-k="eq"/);
+  });
+
+  it('styles ft, in and the fraction bar like the operators', () => {
+    for (const k of ['add', 'sub', 'mul', 'ft', 'in', 'frac']) {
+      const b = buttons.find((x) => x.attrs.includes(`data-k="${k}"`)) ?? assert.fail(k);
+      assert.ok((/\bclass="([^"]*)"/.exec(b.attrs)?.[1] ?? '').split(' ').includes('op'), `${k} is .op`);
+    }
   });
 
   it('has exactly one space key, with an accessible name', () => {

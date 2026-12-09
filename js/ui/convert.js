@@ -3,7 +3,7 @@
 // last picked (settings.convertCategory) and is never switched automatically. Selecting the Convert
 // tab with a result on the display prefills the value (core/units.js prefillFor decides what else).
 
-import { CATEGORIES, CATEGORY_LABELS, unitsIn, getUnit, convert, prefillFor } from '../core/units.js';
+import { CATEGORIES, CATEGORY_LABELS, unitsIn, getUnit, convert, prefillFor, valueInputMode } from '../core/units.js';
 import { ok, err } from '../core/types.js';
 import { query } from './dom.js';
 
@@ -25,19 +25,21 @@ function plain(n) {
 }
 
 /**
- * Text in a unit's own terms to a number. Degrees-minutes-seconds uses the unit's own parser.
+ * Text in a unit's own terms to a number. A comma is a decimal separator. Degrees-minutes-seconds
+ * uses the unit's own parser.
  * @param {string} text
  * @param {Unit} unit
  * @returns {Result<number>}
  */
-function readValue(text, unit) {
+export function readValue(text, unit) {
   const t = text.trim().replace(/[−–]/g, '-');
   if (t === '') return err('Enter a value');
+  const dotted = t.replace(/,/g, '.');
   if (unit.parse) {
-    const degrees = unit.parse(t);
+    const degrees = unit.parse(dotted);
     return degrees === null ? err('Enter degrees like 36.87 or 36° 52′ 12″') : ok(degrees);
   }
-  return NUMBER.test(t) ? ok(Number(t)) : err(`'${t}' is not a number`);
+  return NUMBER.test(dotted) ? ok(Number(dotted)) : err(`'${t}' is not a number`);
 }
 
 /**
@@ -103,6 +105,8 @@ export function mountConvert(store, root, onSend) {
   };
 
   const render = () => {
+    const mode = valueInputMode(unitOf(fromSelect.value));
+    if (input.getAttribute('inputmode') !== mode) input.setAttribute('inputmode', mode);
     result = null;
     msg.textContent = '';
     out.textContent = 'Choose a unit to convert to';

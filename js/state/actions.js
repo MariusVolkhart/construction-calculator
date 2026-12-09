@@ -65,7 +65,8 @@
 /**
  * `calc/cycleFormat` is the tap on the result and steps through every available format; with
  * `key: true` it is the a⇄b key and steps through the shorter key cycle. `calc/store` is STO and
- * `calc/recallLast` is RCL.
+ * `calc/recallLast` is RCL. `registers/move` swaps with a neighbour; `registers/moveTo` puts the
+ * register at `index` of the resulting list (clamped to the ends) and shifts the ones in between.
  * @typedef {{ type: 'calc/input', tokens: Token[] }
  *   | { type: 'calc/func', f: 'sqrt' | 'recip' }
  *   | { type: 'calc/neg' }
@@ -84,6 +85,7 @@
  *   | { type: 'registers/overwrite', id: string, value: StoredValue }
  *   | { type: 'registers/rename', id: string, label: string }
  *   | { type: 'registers/move', id: string, delta: -1 | 1 }
+ *   | { type: 'registers/moveTo', id: string, index: number }
  *   | { type: 'registers/delete', id: string }
  *   | { type: 'registers/clear' }
  *   | { type: 'settings/update', patch: Partial<Settings> }

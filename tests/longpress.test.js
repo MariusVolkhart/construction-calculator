@@ -1,7 +1,7 @@
 // @ts-check
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLongPress, LONG_PRESS_MS } from '../js/ui/longpress.js';
+import { createLongPress, createClickSwallow, watchLongPress, LONG_PRESS_MS } from '../js/ui/longpress.js';
 
 /**
  * Timers that run only when the test says so.
@@ -92,5 +92,177 @@ describe('long-press tracker', () => {
     t.fire();
     assert.equal(b.consumeClick(), false);
     assert.equal(a.consumeClick(), true);
+  });
+});
+
+describe('onFire', () => {
+  it('is called once, when the hold time elapses and before any release', () => {
+    const t = fakeTimers();
+    let fired = 0;
+    const lp = createLongPress(t.timers, () => fired++);
+    lp.press();
+    assert.equal(fired, 0);
+    t.fire();
+    assert.equal(fired, 1);
+    lp.release();
+    assert.equal(fired, 1);
+  });
+
+  it('is not called when the press is released first', () => {
+    const t = fakeTimers();
+    let fired = 0;
+    const lp = createLongPress(t.timers, () => fired++);
+    lp.press();
+    lp.release();
+    assert.equal(t.pending(), 0);
+    assert.equal(fired, 0);
+  });
+
+  it('is not called twice when a second press replaces the first timer', () => {
+    const t = fakeTimers();
+    let fired = 0;
+    const lp = createLongPress(t.timers, () => fired++);
+    lp.press();
+    lp.press();
+    t.fire();
+    assert.equal(fired, 1);
+    assert.equal(t.pending(), 0);
+  });
+
+  it('still lets consumeClick report the long press, so the existing wiring is unchanged', () => {
+    const t = fakeTimers();
+    const lp = createLongPress(t.timers, () => {});
+    lp.press();
+    t.fire();
+    assert.equal(lp.consumeClick(), true);
+  });
+
+  it('is optional', () => {
+    const t = fakeTimers();
+    createLongPress(t.timers).press();
+    t.fire();
+  });
+});
+
+describe('click swallow', () => {
+  /**
+   * A target with a bubble-phase click listener standing in for whatever the click would have hit.
+   * @returns {{ target: EventTarget, swallow: ReturnType<typeof createClickSwallow>, clicks: () => number, click: () => boolean, down: () => void }}
+   */
+  function setup() {
+    const target = new EventTarget();
+    const swallow = createClickSwallow(target);
+    let clicks = 0;
+    target.addEventListener('click', () => clicks++);
+    return {
+      target,
+      swallow,
+      clicks: () => clicks,
+      click: () => target.dispatchEvent(new Event('click', { cancelable: true })),
+      down: () => void target.dispatchEvent(new Event('pointerdown')),
+    };
+  }
+
+  it('lets clicks through until armed', () => {
+    const w = setup();
+    w.click();
+    assert.equal(w.clicks(), 1);
+  });
+
+  it('swallows the next click once armed, and only that one', () => {
+    const w = setup();
+    w.swallow.arm();
+    assert.equal(w.click(), false, 'default prevented');
+    assert.equal(w.clicks(), 0);
+    w.click();
+    assert.equal(w.clicks(), 1);
+  });
+
+  it('is reset by the next pointerdown, since a long press may end without a click', () => {
+    const w = setup();
+    w.swallow.arm();
+    w.down();
+    w.click();
+    assert.equal(w.clicks(), 1);
+  });
+
+  it('can be armed again after it was reset or used', () => {
+    const w = setup();
+    w.swallow.arm();
+    w.down();
+    w.swallow.arm();
+    w.click();
+    assert.equal(w.clicks(), 0);
+    w.swallow.arm();
+    w.click();
+    assert.equal(w.clicks(), 0);
+  });
+
+  it('can be disarmed by the caller', () => {
+    const w = setup();
+    w.swallow.arm();
+    w.swallow.disarm();
+    w.click();
+    assert.equal(w.clicks(), 1);
+  });
+
+  it('works end to end with a tracker: onFire arms it, so the release click is swallowed', () => {
+    const w = setup();
+    const t = fakeTimers();
+    const lp = createLongPress(t.timers, () => w.swallow.arm());
+    w.down();
+    lp.press();
+    t.fire();
+    lp.release();
+    w.click();
+    assert.equal(w.clicks(), 0);
+    w.down();
+    lp.press();
+    lp.release();
+    w.click();
+    assert.equal(w.clicks(), 1);
+  });
+});
+
+describe('watchLongPress release', () => {
+  /**
+   * @returns {{ root: EventTarget, elsewhere: EventTarget, t: ReturnType<typeof fakeTimers>, fired: () => number, down: () => void, up: (type?: string) => void }}
+   */
+  function setup() {
+    const root = new EventTarget();
+    const elsewhere = new EventTarget();
+    const t = fakeTimers();
+    let fired = 0;
+    watchLongPress(/** @type {HTMLElement} */ (root), undefined, () => fired++, { timers: t.timers, release: elsewhere });
+    return {
+      root,
+      elsewhere,
+      t,
+      fired: () => fired,
+      down: () => void root.dispatchEvent(new Event('pointerdown')),
+      up: (type = 'pointerup') => void elsewhere.dispatchEvent(new Event(type)),
+    };
+  }
+
+  it('fires when the hold time elapses with the pointer still down', () => {
+    const w = setup();
+    w.down();
+    w.t.fire();
+    assert.equal(w.fired(), 1);
+  });
+
+  it('never fires when the pointer is released outside the watched element before the timer', () => {
+    const w = setup();
+    w.down();
+    w.up();
+    assert.equal(w.t.pending(), 0);
+  });
+
+  it('never fires when the press is cancelled outside the watched element', () => {
+    const w = setup();
+    w.down();
+    w.up('pointercancel');
+    assert.equal(w.t.pending(), 0);
+    assert.equal(w.fired(), 0);
   });
 });

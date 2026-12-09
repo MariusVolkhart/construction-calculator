@@ -46,8 +46,10 @@ describe('index.html dialogs', () => {
     assert.deepEqual(ids, ['import-dialog', 'clear-dialog', 'clear-registers-dialog']);
   });
 
-  it('has no other dialog', () => {
-    assert.equal([...html.matchAll(/<dialog\b/g)].length, 4);
+  it('has the entry menu as a fifth dialog and no other', () => {
+    const ids = [...html.matchAll(/<dialog id="([^"]+)" class="menu"/g)].map((m) => m[1]);
+    assert.deepEqual(ids, ['entry-menu']);
+    assert.equal([...html.matchAll(/<dialog\b/g)].length, 5);
   });
 
   describe('#sheet', () => {

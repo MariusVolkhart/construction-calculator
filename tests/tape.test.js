@@ -61,12 +61,12 @@ describe('index.html calculator structure', () => {
     assert.ok(!calc.includes('class="history"'));
   });
 
-  it('has the RCL key empty and disabled at load, named "Recall", with no data-k (it acts on click)', () => {
+  it('has the RCL key reading "RCL" and disabled at load, named "Recall", with no data-k (it acts on click)', () => {
     const rcl = /<button\b[^>]*\bid="rcl"[^>]*>([\s\S]*?)<\/button>/.exec(html) ?? assert.fail('#rcl exists');
     assert.match(rcl[0], /\bdisabled\b/);
     assert.match(rcl[0], /aria-label="Recall"/);
     assert.ok(!/data-k=/.test(rcl[0]));
-    assert.equal(rcl[1].replace(/<\/?span>/g, '').trim(), '');
+    assert.equal(rcl[1].replace(/<\/?span>/g, '').trim(), 'RCL');
   });
 });
 
@@ -74,13 +74,20 @@ describe('index.html entry menu and registers', () => {
   it('has the entry menu outside the panel, which is display:none on a narrow layout', () => {
     const panel = html.slice(at('<aside id="panel"'), at('</aside>'));
     assert.ok(!panel.includes('id="entry-menu"'));
-    assert.match(html, /<div id="entry-menu" class="menu" popover/);
+    assert.match(html, /<dialog id="entry-menu" class="menu"/);
   });
 
-  it('gives the registers section a Clear all button next to Store result', () => {
+  it('makes the entry menu a modal dialog, not a popover', () => {
+    const tag = /<[a-z]+ id="entry-menu"[^>]*>/.exec(html)?.[0] ?? assert.fail('#entry-menu exists');
+    assert.ok(tag.startsWith('<dialog '));
+    assert.ok(!/\bpopover\b/.test(tag));
+  });
+
+  it('gives the registers section a navigation bar: Clear, the title and a + that stores the result', () => {
     const section = html.slice(at('<section class="registers"'), html.indexOf('</section>', at('<section class="registers"')));
-    assert.match(section, /<button type="button" data-a="clear">Clear all<\/button>/);
-    assert.match(section, /data-a="add">Store result</);
+    assert.match(section, /<button type="button" class="danger" data-a="clear">Clear<\/button>/);
+    assert.match(section, /<h2>Registers<\/h2>/);
+    assert.match(section, /<button type="button" class="plus" data-a="add" aria-label="Store result">\+<\/button>/);
   });
 
   it('has an alert that confirms clearing registers, with Cancel and a destructive Clear', () => {
@@ -126,6 +133,94 @@ describe('tape and list CSS', () => {
 
   it('keeps list rows at their content height so 40 entries scroll instead of shrinking', () => {
     assert.match(components, /\.list\s*{[^}]*grid-auto-rows:\s*max-content/);
+  });
+});
+
+describe('display grabber pill', () => {
+  const display = components.slice(components.indexOf('  .display {'), components.indexOf('  .keypad {'));
+  const pill = /&::before\s*{([^}]*)(?:}|{[^}]*})/.exec(display)?.[0] ?? assert.fail('the display has a ::before pill');
+
+  it('is a pill that is out of flow, so the display and keypad boxes do not move', () => {
+    assert.match(display, /\n    position:\s*relative;/);
+    assert.match(pill, /position:\s*absolute/);
+    assert.match(pill, /border-radius/);
+    assert.match(pill, /pointer-events:\s*none/);
+  });
+
+  it('is hidden on the wide layout, where the tape is a sidebar', () => {
+    assert.match(pill, /@container app \(width >= 694px\)\s*{\s*display:\s*none;/);
+  });
+
+  it('leaves the display rule in layout.css unchanged', () => {
+    assert.match(layout, /\n  \.display \{ flex: 1 1 6rem; \}\n/);
+  });
+});
+
+describe('keys and touch targets', () => {
+  it('gives the "…" button a 44 by 44 px target', () => {
+    const more = /\.more\s*{([^}]*)}/.exec(components)?.[1] ?? assert.fail('.more rule');
+    assert.match(more, /min-width:\s*max\(44px,/);
+    assert.match(more, /min-height:\s*max\(44px,/);
+  });
+
+  it('keeps the disabled RCL key at full opacity with the same background as STO, and dims only its label', () => {
+    assert.match(components, /#rcl:disabled\s*{\s*opacity:\s*1;/);
+    assert.match(components, /#rcl:disabled\s*{[^]*?span\s*{\s*color:\s*var\(--label-2\)/);
+    assert.ok(!/#rcl[^{]*{[^}]*--key:/.test(components), 'RCL sets no key colour of its own');
+  });
+});
+
+describe('numeric entry fields', () => {
+  const tag = (/** @type {RegExp} */ re) => re.exec(html)?.[0] ?? assert.fail(String(re));
+
+  it('mark the Convert value and every triangle box inputmode="decimal"', () => {
+    const fields = [
+      tag(/<input id="cv-value"[^>]*>/),
+      ...[...html.matchAll(/<input type="text" data-field="[a-zA-Z]+"[^>]*>/g)].map((m) => m[0]),
+      tag(/<template id="tri-field">[\s\S]*?<input type="text"[^>]*>/),
+    ];
+    assert.equal(fields.length, 8, 'cv-value, 6 general boxes, the right-mode template');
+    for (const f of fields) assert.match(f, /\binputmode="decimal"/, f);
+  });
+
+  it('shows the full text keyboard nowhere', () => {
+    assert.ok(!html.includes('inputmode="text"'));
+  });
+});
+
+describe('entry menu anchoring', () => {
+  const rule = /\n  dialog\.menu\s*{([^]*?)\n  }\n/.exec(components)?.[1] ?? assert.fail('a dialog.menu rule');
+
+  it('has the "…" button of the row with data-menu-open take the anchor name', () => {
+    assert.match(components, /\[data-menu-open\]\s*\.more\s*{\s*anchor-name:\s*--menu-anchor;/);
+  });
+
+  it('anchors the dialog to it with a flip fallback, no margin, no auto inset and no UA border', () => {
+    assert.match(rule, /position-anchor:\s*--menu-anchor;/);
+    assert.match(rule, /position-area:\s*block-end span-inline-start;/);
+    assert.match(rule, /position-try-fallbacks:\s*flip-block;/);
+    assert.match(rule, /margin:\s*0;/);
+    assert.match(rule, /inset:\s*auto;/);
+    assert.match(rule, /border:\s*0;/);
+    assert.match(rule, /&\[open\]/);
+  });
+
+  it('wires long press through onFire and the click swallow, in both the RCL key and the history rows', () => {
+    for (const f of ['js/ui/recall.js', 'js/ui/history.js']) {
+      const src = read(f);
+      assert.match(src, /createClickSwallow\(\)/, f);
+      assert.match(src, /swallow\.arm\(\)/, f);
+      assert.ok(!src.includes('consumeClick'), `${f} no longer waits for the ending click`);
+    }
+  });
+
+  it('opens the entry menu as a modal dialog, guarded by open, and clears the row marker on close', () => {
+    const src = read('js/ui/history.js');
+    assert.match(src, /\bmenu\.open\) return;/);
+    assert.match(src, /menu\.showModal\(\)/);
+    assert.match(src, /menu\.close\(\)/);
+    assert.match(src, /menu\.addEventListener\('close'/);
+    assert.ok(!/showPopover|hidePopover/.test(src));
   });
 });
 
