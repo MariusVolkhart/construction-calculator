@@ -79,7 +79,6 @@
     grid-template-rows: repeat(6, minmax(0, 1fr));
     gap: var(--gap);
 
-    .zero { grid-column: span 2; }
     .eq { grid-column: 5; grid-row: 5 / span 2; }
   }
   :is(.keypad, .quick) button {

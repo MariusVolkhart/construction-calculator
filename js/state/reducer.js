@@ -10,6 +10,7 @@ import { formatAngle } from '../core/angle.js';
 /** @typedef {import('./actions.js').State} State */
 /** @typedef {import('./actions.js').Action} Action */
 /** @typedef {import('./actions.js').Calc} Calc */
+/** @typedef {import('./actions.js').CalcSnapshot} CalcSnapshot */
 /** @typedef {import('./actions.js').Data} Data */
 /** @typedef {import('./actions.js').Settings} Settings */
 /** @typedef {import('../core/types.js').Token} Token */
@@ -25,7 +26,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 /** @type {Calc} */
-const EMPTY_CALC = Object.freeze({ tokens: [], q: null, error: null, committed: false, format: null });
+const EMPTY_CALC = Object.freeze({ tokens: [], q: null, error: null, committed: false, format: null, undo: [] });
 
 /** Token types that can be part of the operand a function key or ± acts on. */
 const OPERAND = new Set(['digit', 'dot', 'space', 'frac', 'unit', 'post', 'value', 'neg']);
@@ -128,13 +129,41 @@ function base(state, continues) {
  * New expression state with its live result.
  * @param {State} state
  * @param {readonly Token[]} tokens
+ * @param {readonly CalcSnapshot[]} undo
  * @returns {State}
  */
-function withTokens(state, tokens) {
+function withTokens(state, tokens, undo) {
   const live = evaluateTokens(tokens);
   const { calc } = state;
-  const calcNext = { tokens, q: live.ok ? live.value : null, error: null, committed: false, format: calc.committed ? null : calc.format };
+  const calcNext = { tokens, q: live.ok ? live.value : null, error: null, committed: false, format: calc.committed ? null : calc.format, undo };
   return { ...state, calc: calcNext };
+}
+
+/**
+ * An edit that replaces the token list. When it changes the list (or leaves a committed result)
+ * the calculator as it was becomes the newest undo step.
+ * @param {State} state
+ * @param {readonly Token[]} tokens
+ * @returns {State}
+ */
+function edit(state, tokens) {
+  const { calc } = state;
+  const unchanged = !calc.committed && tokens.length === calc.tokens.length && tokens.every((t, i) => t === calc.tokens[i]);
+  if (unchanged) return withTokens(state, tokens, calc.undo);
+  const { tokens: before, q, committed, format } = calc;
+  return withTokens(state, tokens, [...calc.undo, { tokens: before, q, error: null, committed, format }]);
+}
+
+/**
+ * Backspace: undoes the last edit, or with nothing to undo removes the last token.
+ * @param {State} state
+ * @returns {State}
+ */
+function backspace(state) {
+  const { calc } = state;
+  const last = calc.undo.at(-1);
+  if (last) return { ...state, calc: { ...last, undo: calc.undo.slice(0, -1) } };
+  return calc.tokens.length === 0 ? state : withTokens(state, calc.tokens.slice(0, -1), []);
 }
 
 /**
@@ -144,7 +173,7 @@ function withTokens(state, tokens) {
  * @returns {State}
  */
 function enter(state, add, continues) {
-  return withTokens(state, append(base(state, continues), add));
+  return edit(state, append(base(state, continues), add));
 }
 
 /**
@@ -180,7 +209,7 @@ function evaluate(state, action) {
     resultText: formatQuantity(r.value, format, settings.precision).text,
     timestamp: action.timestamp,
   };
-  const done = { tokens, q: r.value, error: null, committed: true, format };
+  const done = { tokens, q: r.value, error: null, committed: true, format, undo: [] };
   return { ...state, history: [entry, ...state.history], calc: done };
 }
 
@@ -197,7 +226,7 @@ function wrap(state, f) {
   const open = [{ t: 'func', f }, { t: 'lparen' }];
   /** @type {Token[]} */
   const out = i === tokens.length ? [...tokens, ...open] : [...tokens.slice(0, i), ...open, ...tokens.slice(i), { t: 'rparen' }];
-  return withTokens(state, out);
+  return edit(state, out);
 }
 
 /**
@@ -211,7 +240,7 @@ function toggleNeg(state) {
   /** @type {Token[]} */
   const out =
     tokens[i]?.t === 'neg' ? [...tokens.slice(0, i), ...tokens.slice(i + 1)] : [...tokens.slice(0, i), { t: 'neg' }, ...tokens.slice(i)];
-  return withTokens(state, out);
+  return edit(state, out);
 }
 
 /**
@@ -248,7 +277,7 @@ export function reduce(state, action) {
     case 'calc/neg':
       return toggleNeg(state);
     case 'calc/backspace':
-      return state.calc.tokens.length === 0 ? state : withTokens(state, state.calc.tokens.slice(0, -1));
+      return backspace(state);
     case 'calc/clear':
       return { ...state, calc: EMPTY_CALC };
     case 'calc/evaluate':

@@ -39,7 +39,7 @@ npx -p typescript tsc --noEmit -p jsconfig.json
 ## Known limitations
 
 - Not tested on a real iOS or iPadOS device. Layout was checked only in desktop browsers. VoiceOver, the `:active` pressed state of the keys, long-press on history rows, and the share-sheet/file export of settings and history are untested on iOS.
-- A trailing `"` or `in` after a fraction that follows an inch mark is rejected: `7" 3/8"` gives "Unexpected '"'". Write `7 3/8"`, `7" 3/8` or `7 in 3/8` instead. A fraction typed with spaces around the bar (`7 in 3 / 8`) is read as division and also fails.
+- On a hardware keyboard, a fraction typed with spaces around the bar (`7 3 / 8`) is rejected ("Expected a fraction after '7 '"). Type `7 3/8"`; on the keypad use the ␣ key: `7 ␣ 3 / 8`.
 - Triangle length fields reject bare numbers (`5`): they need a unit mark, as in `5'` or `5"` ("Enter a length; add ' for feet or \" for inches"). Angle fields accept a bare number as decimal degrees.
 - The labels in the triangle drawing are SVG text with a fixed `font-size: 11px` scaled with the drawing, so they do not follow Dynamic Type. The rest of the interface does.
 - History has no size cap. If `localStorage` is full or blocked, the failed write is caught and dropped without any message, and later changes to that data are not saved either until space frees up.

@@ -255,6 +255,14 @@ describe('measures: every form in the grammar', () => {
     expectQty(`12' 7.5"`, 151.5, 1);
     expectQty(`12' 7.5`, 151.5, 1);
   });
+  it('a trailing inch mark after a fraction is accepted once an inch mark precedes it', () => {
+    expectQty('6" 3/8"', 6.375, 1);
+    expectQty(`3' 6" 3/8"`, 42.375, 1);
+    expectQty(`3' 6" 3/8`, 42.375, 1);
+    expectQty('6" 3/8', 6.375, 1);
+    expectQty(`3' 6 3/8"`, 42.375, 1);
+    expectQty(`3' 6" + 3/8"`, 42.375, 1);
+  });
   it('a space after the foot mark is ignored: 12\' 7 === 12\'7', () => {
     assert.deepEqual(ev(`12' 7`), ev(`12'7`));
     assert.deepEqual(ev(`12'   7 3/8"`), ev(`12'7 3/8"`));

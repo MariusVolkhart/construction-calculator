@@ -240,6 +240,7 @@ export function parse(tokens) {
                 const f = readFraction();
                 if (!f.ok) return f;
                 inches += f.value;
+                takeInchMark();
               }
             }
           }
@@ -251,6 +252,7 @@ export function parse(tokens) {
             const f = readFraction();
             if (!f.ok) return f;
             inches += f.value;
+            takeInchMark();
           }
           return lengthNode(inches);
         }

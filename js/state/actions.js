@@ -31,15 +31,21 @@
 /** @typedef {{ readonly id: string, readonly label: string, readonly value: StoredValue }} Register */
 
 /**
- * `q` is the live result (null while incomplete or invalid); `error` is set by a failed `=`;
- * `format` null means Settings.defaultFormat.
+ * The part of the calculator that an undo restores. `q` is the live result (null while incomplete
+ * or invalid); `error` is set by a failed `=`; `format` null means Settings.defaultFormat.
  * @typedef {{
  *   readonly tokens: readonly Token[],
  *   readonly q: Quantity | null,
  *   readonly error: string | null,
  *   readonly committed: boolean,
  *   readonly format: DisplayFormat | null,
- * }} Calc
+ * }} CalcSnapshot
+ */
+
+/**
+ * `undo` holds the snapshots taken before each edit since the last clear or successful `=`, oldest
+ * first. Only the reducer writes it, and it is never persisted.
+ * @typedef {CalcSnapshot & { readonly undo: readonly CalcSnapshot[] }} Calc
  */
 
 /**

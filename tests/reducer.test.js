@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { reduce, initialState, DEFAULT_SETTINGS } from '../js/state/reducer.js';
-import { textToTokens, tokensToText } from '../js/core/tokens.js';
+import { textToTokens, tokensToText, quickFractionTokens } from '../js/core/tokens.js';
 import { must, value } from './helpers.js';
 
 /** @typedef {import('../js/state/reducer.js').State} State */
@@ -181,7 +181,7 @@ describe('entry', () => {
   });
 
   it('backspace removes one whole token and un-commits a result', () => {
-    const s = reduce(type(fresh(), `12' 7`), { type: 'calc/backspace' });
+    const s = reduce(type(type(fresh(), `12'`), '7'), { type: 'calc/backspace' });
     assert.equal(tokensToText(s.calc.tokens), `12'`);
     const done = send(type(fresh(), '1 + 1'), EQ);
     const edited = reduce(done, { type: 'calc/backspace' });
@@ -197,6 +197,154 @@ describe('entry', () => {
     assert.equal(s.calc.q, null);
     assert.equal(s.calc.committed, false);
     assert.equal(s.history.length, 1);
+  });
+});
+
+const BACK = /** @type {Action} */ ({ type: 'calc/backspace' });
+const SQRT = /** @type {Action} */ ({ type: 'calc/func', f: 'sqrt' });
+const RECIP = /** @type {Action} */ ({ type: 'calc/func', f: 'recip' });
+const NEG = /** @type {Action} */ ({ type: 'calc/neg' });
+const CLEAR = /** @type {Action} */ ({ type: 'calc/clear' });
+
+/** @param {string} d @returns {Action} */
+const digit = (d) => ({ type: 'calc/input', tokens: [{ t: 'digit', d }] });
+
+/** @param {State} s @returns {string} */
+const shown = (s) => tokensToText(s.calc.tokens);
+
+describe('backspace undoes the last edit', () => {
+  it('1/x then backspace restores the prior expression (5 + 16)', () => {
+    const before = type(fresh(), '5 + 16');
+    const s = send(before, RECIP, BACK);
+    assert.equal(shown(s), '5 + 16');
+    assert.deepEqual(s.calc.tokens, before.calc.tokens);
+    assert.deepEqual(s.calc.q, before.calc.q);
+    assert.equal(s.calc.committed, false);
+  });
+
+  it('√ and ± are undone in one press each', () => {
+    const base = type(fresh(), '3 + 16');
+    assert.equal(shown(send(base, SQRT, BACK)), '3 + 16');
+    assert.equal(shown(send(base, NEG, BACK)), '3 + 16');
+    assert.equal(shown(send(base, NEG, NEG, BACK)), '3 + −16');
+  });
+
+  it('a quick-fraction key (one multi-token input) is undone in one press', () => {
+    const base = type(fresh(), `3' 6`);
+    const frac = { type: 'calc/input', tokens: value(quickFractionTokens(base.calc.tokens, '3/8')) };
+    const withFrac = reduce(base, /** @type {Action} */ (frac));
+    assert.equal(shown(withFrac), `3' 6 3/8`);
+    assert.equal(shown(reduce(withFrac, BACK)), `3' 6`);
+  });
+
+  it('a digit is removed by backspace, one at a time', () => {
+    const s = send(fresh(), digit('1'), digit('2'), digit('3'));
+    assert.equal(shown(send(s, BACK)), '12');
+    assert.equal(shown(send(s, BACK, BACK)), '1');
+    const empty = send(s, BACK, BACK, BACK);
+    assert.deepEqual(empty.calc.tokens, []);
+    assert.equal(empty.calc.q, null);
+  });
+
+  it('inserting a history result, a register or a value is undone', () => {
+    const done = send(type(fresh(), '2 + 2'), EQ, CLEAR, digit('9'));
+    const withReg = send(done, { type: 'registers/add', id: 'r1', label: 'W', value: quantity(24, 1) });
+    for (const action of /** @type {Action[]} */ ([
+      { type: 'calc/insertHistory', id: 'h1' },
+      { type: 'calc/insertRegister', id: 'r1' },
+      { type: 'calc/insertValue', value: quantity(36, 1) },
+    ])) {
+      const inserted = send(withReg, { type: 'calc/input', tokens: [{ t: 'op', op: '+' }] }, action);
+      assert.notEqual(shown(inserted), shown(withReg));
+      assert.equal(shown(send(inserted, BACK)), '9 +');
+      assert.equal(shown(send(inserted, BACK, BACK)), '9');
+    }
+  });
+
+  it('inserting after = is undone back to the committed result, which token removal cannot do', () => {
+    const done = send(type(fresh(), '2 + 2'), EQ);
+    const inserted = send(done, { type: 'calc/insertHistory', id: 'h1' });
+    assert.equal(inserted.calc.committed, false);
+    const undone = reduce(inserted, BACK);
+    assert.equal(undone.calc.committed, true);
+    assert.equal(shown(undone), shown(done));
+    assert.deepEqual(undone.calc.q, done.calc.q);
+  });
+
+  it('an edit that leaves the token list unchanged adds no undo step', () => {
+    const base = type(fresh(), '5 +');
+    const spaced = reduce(base, { type: 'calc/input', tokens: [{ t: 'space' }] });
+    assert.equal(spaced.calc.undo.length, base.calc.undo.length);
+    assert.equal(shown(send(base, digit('7'), BACK)), '5 +');
+  });
+
+  it('after = the first press is undone back to the committed result, and = adds no history entry', () => {
+    const done = send(type(fresh(), '1 + 1'), EQ);
+    const continued = send(done, { type: 'calc/input', tokens: [{ t: 'op', op: '+' }] });
+    assert.equal(continued.calc.committed, false);
+    const undone = reduce(continued, BACK);
+    assert.equal(undone.calc.committed, true);
+    assert.deepEqual(undone.calc.q, done.calc.q);
+    assert.deepEqual(undone.calc.tokens, done.calc.tokens);
+    assert.equal(undone.calc.format, done.calc.format);
+    const again = reduce(undone, { type: 'calc/evaluate', id: 'h2', timestamp: 2 });
+    assert.equal(again.history.length, 1);
+    assert.equal(again, undone);
+  });
+
+  it('after = a digit that started a new expression is undone back to the committed result', () => {
+    const done = send(type(fresh(), '1 + 1'), EQ);
+    const undone = send(done, digit('7'), BACK);
+    assert.equal(undone.calc.committed, true);
+    assert.equal(undone.calc.q?.value, 2);
+  });
+
+  it('after = and a ⌫ that undid the first press, the next ⌫ falls back to token removal', () => {
+    const done = send(type(fresh(), '1 + 1'), EQ);
+    const s = send(done, digit('7'), BACK, BACK);
+    assert.equal(shown(s), '1 +');
+    assert.equal(s.calc.committed, false);
+  });
+
+  it('a successful = resets the undo history', () => {
+    const done = send(type(fresh(), '1 + 1'), EQ);
+    assert.deepEqual(done.calc.undo, []);
+  });
+
+  it('clear resets the undo history', () => {
+    const s = send(type(fresh(), '1 + 1'), CLEAR);
+    assert.deepEqual(s.calc.undo, []);
+    assert.equal(reduce(s, BACK), s);
+  });
+
+  it('a failed = keeps the undo history: 0 1/x = ⌫ gives 0', () => {
+    const failed = send(fresh(), digit('0'), RECIP, EQ);
+    assert.match(must(failed.calc.error), /divide by zero/i);
+    assert.equal(failed.history.length, 0);
+    const s = reduce(failed, BACK);
+    assert.equal(shown(s), '0');
+    assert.equal(s.calc.error, null);
+    assert.equal(shown(reduce(s, BACK)), '');
+  });
+
+  it('with no undo history backspace removes one token, as before', () => {
+    const done = send(type(fresh(), '1 + 1'), EQ);
+    assert.equal(done.calc.undo.length, 0);
+    const s = reduce(done, BACK);
+    assert.equal(shown(s), '1 +');
+    assert.equal(s.calc.committed, false);
+    assert.equal(s.calc.undo.length, 0);
+  });
+
+  it('the undo history is not part of what is persisted: it lives only in calc', () => {
+    const s = send(fresh(), digit('1'), digit('2'));
+    assert.equal(s.calc.undo.length, 2);
+    assert.deepEqual(Object.keys(s).sort(), ['calc', 'history', 'registers', 'settings']);
+  });
+
+  it('format cycling does not add an undo step', () => {
+    const s = send(type(fresh(), `5'`), { type: 'calc/cycleFormat' });
+    assert.equal(s.calc.undo.length, 1);
   });
 });
 
