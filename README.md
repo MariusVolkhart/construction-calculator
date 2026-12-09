@@ -44,4 +44,4 @@ npx -p typescript tsc --noEmit -p jsconfig.json
 - The labels in the triangle drawing are SVG text with a fixed `font-size: 11px` scaled with the drawing, so they do not follow Dynamic Type. The rest of the interface does.
 - History has no size cap. If `localStorage` is full or blocked, the failed write is caught and dropped without any message, and later changes to that data are not saved either until space frees up.
 - Conversions in non-length categories (pressure, force, temperature, and so on) work on plain numbers. When sent to the calculator the result is dimensionless; only length, area and volume are tracked dimensionally.
-- Size: the files in the deploy set other than `icons/` total 169,549 bytes, 44,980 bytes when gzipped together (`gzip -9`). There is no size limit enforced.
+- Size: the files in the deploy set other than `icons/` total 169,469 bytes, 44,954 bytes when gzipped together (`gzip -9`). There is no size limit enforced.
