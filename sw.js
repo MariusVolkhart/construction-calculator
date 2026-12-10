@@ -6,7 +6,7 @@
 
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
-const CACHE = 'cc-v6';
+const CACHE = 'cc-v7';
 
 const ASSETS = [
   './',

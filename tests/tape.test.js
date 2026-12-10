@@ -226,6 +226,12 @@ describe('entry menu', () => {
     assert.match(rule, /&\[open\]/);
   });
 
+  it('is as tall as its buttons: iOS Safari stretched the modal to the viewport and spread the rows across it', () => {
+    const menu = /\n  \.menu \{([^]*?)\n  }\n/.exec(components)?.[1] ?? assert.fail('a .menu rule');
+    assert.match(menu, /\n    height: fit-content;/);
+    assert.match(menu, /\n    align-content: start;/);
+  });
+
   it('dims the page behind it: the backdrop is the scrim, not transparent', () => {
     assert.match(rule, /&::backdrop\s*{\s*background:\s*var\(--scrim\);\s*}/);
     assert.ok(!/transparent/.test(/&::backdrop\s*{[^}]*}/.exec(rule)?.[0] ?? 'transparent'));

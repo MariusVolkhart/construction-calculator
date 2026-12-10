@@ -270,6 +270,9 @@
   .menu {
     margin: auto;
     min-width: 14rem;
+    height: fit-content;
+    max-height: calc(100dvh - 2rem);
+    align-content: start;
     border-radius: 1rem;
     background: var(--material);
     backdrop-filter: blur(30px) saturate(1.8);
