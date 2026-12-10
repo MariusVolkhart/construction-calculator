@@ -6,7 +6,7 @@
 
 const sw = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
-const CACHE = 'cc-v7';
+const CACHE = 'cc-v8';
 
 const ASSETS = [
   './',
@@ -42,6 +42,7 @@ const ASSETS = [
   './js/ui/convert.js',
   './js/ui/display.js',
   './js/ui/dom.js',
+  './js/ui/expr-hit.js',
   './js/ui/history.js',
   './js/ui/keyboard.js',
   './js/ui/keypad.js',

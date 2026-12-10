@@ -33,13 +33,15 @@
 
 /**
  * The part of the calculator that an undo restores. `q` is the live result (null while incomplete
- * or invalid); `error` is set by a failed `=`; `format` null means Settings.defaultFormat.
+ * or invalid); `error` is set by a failed `=`; `format` null means Settings.defaultFormat. `cursor` is
+ * the token boundary typing inserts at, 0..tokens.length; it is never between a `func` and its `(`.
  * @typedef {{
  *   readonly tokens: readonly Token[],
  *   readonly q: Quantity | null,
  *   readonly error: string | null,
  *   readonly committed: boolean,
  *   readonly format: DisplayFormat | null,
+ *   readonly cursor: number,
  * }} CalcSnapshot
  */
 
@@ -67,10 +69,13 @@
  * `key: true` it is the a⇄b key and steps through the shorter key cycle. `calc/store` is STO and
  * `calc/recallLast` is RCL. `registers/move` swaps with a neighbour; `registers/moveTo` puts the
  * register at `index` of the resulting list (clamped to the ends) and shifts the ones in between.
+ * `calc/moveCursor` is a tap on the expression: it puts the cursor at token boundary `index`
+ * (clamped), and on a finished calculation reopens it for editing.
  * @typedef {{ type: 'calc/input', tokens: Token[] }
  *   | { type: 'calc/func', f: 'sqrt' | 'recip' }
  *   | { type: 'calc/neg' }
  *   | { type: 'calc/backspace' }
+ *   | { type: 'calc/moveCursor', index: number }
  *   | { type: 'calc/clear' }
  *   | { type: 'calc/evaluate', id: string, timestamp: number }
  *   | { type: 'calc/cycleFormat', key?: boolean }

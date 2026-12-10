@@ -28,10 +28,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 /** @type {Calc} */
-const EMPTY_CALC = Object.freeze({ tokens: [], q: null, error: null, committed: false, format: null, undo: [] });
+const EMPTY_CALC = Object.freeze({ tokens: [], q: null, error: null, committed: false, format: null, undo: [], cursor: 0 });
 
 /** Token types that can be part of the operand a function key or ± acts on. */
 const OPERAND = new Set(['digit', 'dot', 'space', 'frac', 'unit', 'post', 'value', 'neg']);
+
+/** Token types that continue an operand to the right of the cursor; a leading `neg` or `func` is handled apart. */
+const OPERAND_AFTER = new Set(['digit', 'dot', 'space', 'frac', 'unit', 'post', 'value']);
 
 /**
  * @param {Partial<Data>} [loaded]
@@ -57,13 +60,14 @@ export function valueText(v, settings) {
 }
 
 /**
- * Index where the operand at the end of the expression starts; equals tokens.length when the
- * expression ends in an operator, an open parenthesis, or nothing.
+ * Index where the operand that ends at `from` starts; equals `from` when `from` follows an operator,
+ * an open parenthesis, or nothing.
  * @param {readonly Token[]} tokens
+ * @param {number} from
  * @returns {number}
  */
-function operandStart(tokens) {
-  let i = tokens.length;
+function operandStart(tokens, from) {
+  let i = from;
   while (i > 0) {
     const t = tokens[i - 1];
     if (t.t === 'rparen') {
@@ -84,8 +88,84 @@ function operandStart(tokens) {
 }
 
 /**
+ * Index just past the balanced `( ... )` group that opens at `open`, or -1 when it is never closed.
+ * @param {readonly Token[]} tokens
+ * @param {number} open
+ * @returns {number}
+ */
+function groupEnd(tokens, open) {
+  let depth = 0;
+  for (let j = open; j < tokens.length; j++) {
+    const t = tokens[j].t;
+    if (t === 'lparen') depth++;
+    else if (t === 'rparen' && --depth === 0) return j + 1;
+  }
+  return -1;
+}
+
+/**
+ * The operand a function key or ± acts on when the cursor is at `cursor`, as the range `[start, end)`.
+ * It reaches back over whatever `operandStart` finds and forward over the digits, units and balanced
+ * groups that follow the cursor. A unary minus or a `func(` group is taken forward only when the cursor
+ * is at the operand's start. `start === end` means there is no operand.
+ * @param {readonly Token[]} tokens
+ * @param {number} cursor
+ * @returns {readonly [number, number]}
+ */
+function operandAt(tokens, cursor) {
+  const start = operandStart(tokens, cursor);
+  let end = cursor;
+  while (end < tokens.length) {
+    const t = tokens[end].t;
+    const leading = start === cursor && end === cursor;
+    if (OPERAND_AFTER.has(t)) end++;
+    else if (t === 'neg' && leading) end++;
+    else if (t === 'lparen' || (t === 'func' && leading && tokens[end + 1]?.t === 'lparen')) {
+      const close = groupEnd(tokens, t === 'func' ? end + 1 : end);
+      if (close < 0) break;
+      end = close;
+    } else break;
+  }
+  return [start, end];
+}
+
+/**
+ * The cursor never rests between a `func` and its `(`: that boundary is moved to just after the `(`.
+ * @param {readonly Token[]} tokens
+ * @param {number} cursor
+ * @returns {number}
+ */
+function landing(tokens, cursor) {
+  return tokens[cursor - 1]?.t === 'func' && tokens[cursor]?.t === 'lparen' ? cursor + 1 : cursor;
+}
+
+/**
+ * The one place spaces are decided. A `space` is kept only after a digit, and only where it separates a
+ * whole number from a digit that follows or is the space just typed, directly left of the cursor. Every
+ * other space is removed, and the cursor drops by one for each removed space left of it. Then the cursor
+ * is kept off the boundary between a `func` and its `(`. So what is shown is what is stored, and running
+ * it again changes nothing.
+ * @param {readonly Token[]} tokens
+ * @param {number} cursor
+ * @returns {{ tokens: readonly Token[], cursor: number }}
+ */
+function settle(tokens, cursor) {
+  /** @type {Token[]} */
+  const out = [];
+  let at = cursor;
+  tokens.forEach((t, i) => {
+    const keep = t.t !== 'space' || (out.at(-1)?.t === 'digit' && (tokens[i + 1]?.t === 'digit' || i === cursor - 1));
+    if (keep) out.push(t);
+    else if (i < cursor) at--;
+  });
+  const same = out.length === tokens.length;
+  return { tokens: same ? tokens : out, cursor: landing(out, at) };
+}
+
+/**
  * Appends tokens. A space only matters right after a digit (whole number before a fraction), so it
- * is dropped anywhere else, and a trailing space is removed when something other than a digit follows.
+ * is dropped anywhere else, a second space in a row is ignored, and a trailing space is removed when
+ * something other than a digit follows.
  * @param {readonly Token[]} base
  * @param {readonly Token[]} add
  * @returns {Token[]}
@@ -93,6 +173,7 @@ function operandStart(tokens) {
 function append(base, add) {
   const out = [...base];
   for (const t of add) {
+    if (t.t === 'space' && out[out.length - 1]?.t === 'space') continue;
     if (t.t !== 'digit' && out[out.length - 1]?.t === 'space') out.pop();
     if (t.t !== 'space' || out[out.length - 1]?.t === 'digit') out.push(t);
   }
@@ -188,16 +269,29 @@ function base(state, continues) {
 }
 
 /**
+ * Where an edit starts: the tokens it works on and the cursor in them. A finished calculation edited
+ * without a tap first has no cursor of its own, so the edit lands at the end of what `base` gives.
+ * @param {State} state
+ * @param {boolean} continues
+ * @returns {{ tokens: readonly Token[], cursor: number }}
+ */
+function site(state, continues) {
+  const tokens = base(state, continues);
+  return { tokens, cursor: state.calc.committed ? tokens.length : state.calc.cursor };
+}
+
+/**
  * New expression state with its live result.
  * @param {State} state
  * @param {readonly Token[]} tokens
+ * @param {number} cursor
  * @param {readonly CalcSnapshot[]} undo
  * @returns {State}
  */
-function withTokens(state, tokens, undo) {
+function withTokens(state, tokens, cursor, undo) {
   const live = evaluateTokens(tokens);
   const { calc } = state;
-  const calcNext = { tokens, q: live.ok ? live.value : null, error: null, committed: false, format: calc.committed ? null : calc.format, undo };
+  const calcNext = { tokens, q: live.ok ? live.value : null, error: null, committed: false, format: calc.committed ? null : calc.format, undo, cursor };
   return { ...state, calc: calcNext };
 }
 
@@ -206,14 +300,16 @@ function withTokens(state, tokens, undo) {
  * the calculator as it was becomes the newest undo step.
  * @param {State} state
  * @param {readonly Token[]} tokens
+ * @param {number} cursor
  * @returns {State}
  */
-function edit(state, tokens) {
+function edit(state, tokens, cursor) {
   const { calc } = state;
-  const unchanged = !calc.committed && tokens.length === calc.tokens.length && tokens.every((t, i) => t === calc.tokens[i]);
-  if (unchanged) return withTokens(state, tokens, calc.undo);
-  const { tokens: before, q, committed, format } = calc;
-  return withTokens(state, tokens, [...calc.undo, { tokens: before, q, error: null, committed, format }]);
+  const settled = settle(tokens, cursor);
+  const unchanged = !calc.committed && settled.tokens.length === calc.tokens.length && settled.tokens.every((t, i) => t === calc.tokens[i]);
+  if (unchanged) return withTokens(state, settled.tokens, settled.cursor, calc.undo);
+  const { tokens: before, q, committed, format, cursor: was } = calc;
+  return withTokens(state, settled.tokens, settled.cursor, [...calc.undo, { tokens: before, q, error: null, committed, format, cursor: was }]);
 }
 
 /**
@@ -243,13 +339,15 @@ function applyUnit(state, unit) {
   const format = formatOf(state);
   const v = /** @type {const} */ ({ kind: 'quantity', q, format });
   const label = formatQuantity(q, format, settings.precision).text;
-  const { tokens, committed } = calc;
-  const before = { tokens, q: result, error: null, committed, format: calc.format };
-  return { ...state, calc: { tokens: [{ t: 'value', v, label }], q, error: null, committed: true, format: calc.format, undo: [...calc.undo, before] } };
+  const { tokens, committed, cursor } = calc;
+  const before = { tokens, q: result, error: null, committed, format: calc.format, cursor };
+  const undo = [...calc.undo, before];
+  return { ...state, calc: { tokens: [{ t: 'value', v, label }], q, error: null, committed: true, format: calc.format, undo, cursor: 1 } };
 }
 
 /**
- * Backspace: undoes the last edit, or with nothing to undo removes the last token.
+ * Backspace: undoes the last edit, or with nothing to undo removes the token before the cursor (with
+ * its `func` when it is the `(` of a function call). At the start of the expression it does nothing.
  * @param {State} state
  * @returns {State}
  */
@@ -257,7 +355,34 @@ function backspace(state) {
   const { calc } = state;
   const last = calc.undo.at(-1);
   if (last) return { ...state, calc: { ...last, undo: calc.undo.slice(0, -1) } };
-  return calc.tokens.length === 0 ? state : withTokens(state, calc.tokens.slice(0, -1), []);
+  const { tokens, cursor } = calc;
+  if (cursor === 0) return state;
+  const from = tokens[cursor - 1].t === 'lparen' && tokens[cursor - 2]?.t === 'func' ? cursor - 2 : cursor - 1;
+  const settled = settle([...tokens.slice(0, from), ...tokens.slice(cursor)], from);
+  return withTokens(state, settled.tokens, settled.cursor, []);
+}
+
+/**
+ * A tap on the expression: the cursor goes to token boundary `index`. A finished calculation is
+ * reopened for editing with its live result; the history entry is left alone. A pending space the cursor
+ * leaves is dropped, which recomputes the result but leaves `error` as it was. Any move empties the
+ * undo stack, so backspace afterwards never reverts an edit made somewhere else.
+ * @param {State} state
+ * @param {number} index
+ * @returns {State}
+ */
+function moveCursor(state, index) {
+  const { calc } = state;
+  if (!Number.isInteger(index) || calc.tokens.length === 0) return state;
+  const settled = settle(calc.tokens, landing(calc.tokens, Math.min(Math.max(index, 0), calc.tokens.length)));
+  const { tokens, cursor } = settled;
+  const live = () => {
+    const r = evaluateTokens(tokens);
+    return r.ok ? r.value : null;
+  };
+  if (calc.committed) return { ...state, calc: { tokens, q: live(), error: calc.error, committed: false, format: null, undo: [], cursor } };
+  if (tokens === calc.tokens) return cursor === calc.cursor ? state : { ...state, calc: { ...calc, cursor, undo: [] } };
+  return { ...state, calc: { ...calc, tokens, q: live(), cursor, undo: [] } };
 }
 
 /**
@@ -267,7 +392,9 @@ function backspace(state) {
  * @returns {State}
  */
 function enter(state, add, continues) {
-  return edit(state, append(base(state, continues), add));
+  const { tokens, cursor } = site(state, continues);
+  const left = append(tokens.slice(0, cursor), add);
+  return edit(state, [...left, ...tokens.slice(cursor)], left.length);
 }
 
 /**
@@ -290,8 +417,9 @@ function evaluate(state, action) {
   if (calc.committed || calc.tokens.length === 0) return state;
   const open = calc.tokens.reduce((n, t) => n + (t.t === 'lparen' ? 1 : t.t === 'rparen' ? -1 : 0), 0);
   /** @type {Token[]} */
-  const tokens = [...calc.tokens];
-  for (let i = 0; i < open; i++) tokens.push({ t: 'rparen' });
+  const closed = [...calc.tokens];
+  for (let i = 0; i < open; i++) closed.push({ t: 'rparen' });
+  const { tokens } = settle(closed, 0);
   const r = evaluateTokens(tokens);
   if (!r.ok) return { ...state, calc: { ...calc, error: r.error } };
   const format = formatOf(state);
@@ -303,38 +431,41 @@ function evaluate(state, action) {
     resultText: formatQuantity(r.value, format, settings.precision).text,
     timestamp: action.timestamp,
   };
-  const done = { tokens, q: r.value, error: null, committed: true, format, undo: [] };
+  const done = { tokens, q: r.value, error: null, committed: true, format, undo: [], cursor: tokens.length };
   return { ...state, history: [entry, ...state.history], calc: done };
 }
 
 /**
- * Wraps the current operand in a function: `3 + 16` becomes `3 + √(16)`; with no operand, opens `√(`.
+ * Wraps the operand at the cursor in a function: `3 + 16` becomes `3 + √(16)`, and the cursor ends after
+ * the `)`. With no operand it opens `√(` at the cursor instead.
  * @param {State} state
  * @param {'sqrt' | 'recip'} f
  * @returns {State}
  */
 function wrap(state, f) {
-  const tokens = base(state, true);
-  const i = operandStart(tokens);
+  const { tokens, cursor } = site(state, true);
+  const [start, end] = operandAt(tokens, cursor);
   /** @type {Token[]} */
   const open = [{ t: 'func', f }, { t: 'lparen' }];
-  /** @type {Token[]} */
-  const out = i === tokens.length ? [...tokens, ...open] : [...tokens.slice(0, i), ...open, ...tokens.slice(i), { t: 'rparen' }];
-  return edit(state, out);
+  if (start === end) return edit(state, [...tokens.slice(0, cursor), ...open, ...tokens.slice(cursor)], cursor + 2);
+  return edit(state, [...tokens.slice(0, start), ...open, ...tokens.slice(start, end), { t: 'rparen' }, ...tokens.slice(end)], end + 3);
 }
 
 /**
- * Toggles a unary minus in front of the current operand (or starts one when there is no operand).
+ * Toggles a unary minus in front of the operand at the cursor (or starts one when there is no operand).
+ * The cursor keeps its neighbours.
  * @param {State} state
  * @returns {State}
  */
 function toggleNeg(state) {
-  const tokens = base(state, true);
-  const i = operandStart(tokens);
-  /** @type {Token[]} */
-  const out =
-    tokens[i]?.t === 'neg' ? [...tokens.slice(0, i), ...tokens.slice(i + 1)] : [...tokens.slice(0, i), { t: 'neg' }, ...tokens.slice(i)];
-  return edit(state, out);
+  const { tokens, cursor } = site(state, true);
+  const [start, end] = operandAt(tokens, cursor);
+  if (start < end && tokens[start].t === 'neg') {
+    return edit(state, [...tokens.slice(0, start), ...tokens.slice(start + 1)], start < cursor ? cursor - 1 : cursor);
+  }
+  /** @type {Token} */
+  const neg = { t: 'neg' };
+  return edit(state, [...tokens.slice(0, start), neg, ...tokens.slice(start)], cursor + 1);
 }
 
 /**
@@ -374,6 +505,8 @@ export function reduce(state, action) {
       return toggleNeg(state);
     case 'calc/backspace':
       return backspace(state);
+    case 'calc/moveCursor':
+      return moveCursor(state, action.index);
     case 'calc/clear':
       return { ...state, calc: EMPTY_CALC };
     case 'calc/evaluate':

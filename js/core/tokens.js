@@ -132,63 +132,91 @@ export function textToTokens(text, mode = 'length') {
 }
 
 /**
+ * The text a token emits before the expression is normalised.
+ * @param {readonly Token[]} tokens
+ * @param {number} i
+ * @returns {string}
+ */
+function rawText(tokens, i) {
+  const tok = tokens[i];
+  switch (tok.t) {
+    case 'digit':
+      return tok.d;
+    case 'dot':
+      return '.';
+    case 'space':
+      return ' ';
+    case 'frac':
+      return '/';
+    case 'unit': {
+      if (tok.u !== 'ft' && tok.u !== 'in') return ` ${tok.u}`;
+      const next = tokens[i + 1];
+      return (tok.u === 'ft' ? "'" : '"') + (next && (next.t === 'digit' || next.t === 'dot') ? ' ' : '');
+    }
+    case 'angle':
+      return { deg: '°', amin: '′', asec: '″', pitch: ' pitch' }[tok.u];
+    case 'op':
+      return ` ${{ '+': '+', '-': MINUS, '*': TIMES, '/': DIVIDE }[tok.op]} `;
+    case 'lparen':
+      return '(';
+    case 'rparen':
+      return ')';
+    case 'neg':
+      return MINUS;
+    case 'post':
+      return tok.f === 'sq' ? '²' : '%';
+    case 'func':
+      return tok.f === 'sqrt' ? SQRT : '1/x';
+    case 'value':
+      return tok.label;
+  }
+}
+
+/**
+ * Display text of each token; joined they are the expression's text. A run of spaces shrinks to its
+ * first space, which stays with the token that emitted it, and leading and trailing whitespace is
+ * dropped from the first and last tokens. So a token's string can be shorter than what it emits, or empty.
+ * @param {readonly Token[]} tokens
+ * @returns {string[]}
+ */
+export function tokenTexts(tokens) {
+  const raw = tokens.map((_, i) => rawText(tokens, i));
+  /** @type {{ ch: string, owner: number }[]} */
+  const kept = [];
+  raw.forEach((text, owner) => {
+    for (const ch of text) {
+      if (ch === ' ' && kept.at(-1)?.ch === ' ') continue;
+      kept.push({ ch, owner });
+    }
+  });
+  while (kept.length > 0 && kept[0].ch.trim() === '') kept.shift();
+  while (kept.length > 0 && kept[kept.length - 1].ch.trim() === '') kept.pop();
+  const texts = tokens.map(() => '');
+  for (const { ch, owner } of kept) texts[owner] += ch;
+  return texts;
+}
+
+/**
+ * What the expression line shows, one string per token. A `space` token (the calculator keeps one only
+ * where it separates a whole number from its fraction, or is pending right of the cursor) shows as a
+ * no-break space, so it has a width of its own, also next to an operator's padding. Every other token
+ * shows what `tokenTexts` gives it in the list with the space tokens left out.
+ * @param {readonly Token[]} tokens
+ * @returns {string[]}
+ */
+export function displayTexts(tokens) {
+  const rest = tokenTexts(tokens.filter((t) => t.t !== 'space'));
+  let next = 0;
+  return tokens.map((t) => (t.t === 'space' ? '\u00a0' : rest[next++]));
+}
+
+/**
  * Display text for an expression.
  * @param {readonly Token[]} tokens
  * @returns {string}
  */
 export function tokensToText(tokens) {
-  let s = '';
-  tokens.forEach((tok, i) => {
-    switch (tok.t) {
-      case 'digit':
-        s += tok.d;
-        break;
-      case 'dot':
-        s += '.';
-        break;
-      case 'space':
-        s += ' ';
-        break;
-      case 'frac':
-        s += '/';
-        break;
-      case 'unit': {
-        if (tok.u === 'ft' || tok.u === 'in') {
-          s += tok.u === 'ft' ? "'" : '"';
-          const next = tokens[i + 1];
-          if (next && (next.t === 'digit' || next.t === 'dot')) s += ' ';
-        } else {
-          s += ` ${tok.u}`;
-        }
-        break;
-      }
-      case 'angle':
-        s += { deg: '°', amin: '′', asec: '″', pitch: ' pitch' }[tok.u];
-        break;
-      case 'op':
-        s += ` ${{ '+': '+', '-': MINUS, '*': TIMES, '/': DIVIDE }[tok.op]} `;
-        break;
-      case 'lparen':
-        s += '(';
-        break;
-      case 'rparen':
-        s += ')';
-        break;
-      case 'neg':
-        s += MINUS;
-        break;
-      case 'post':
-        s += tok.f === 'sq' ? '²' : '%';
-        break;
-      case 'func':
-        s += tok.f === 'sqrt' ? SQRT : '1/x';
-        break;
-      case 'value':
-        s += tok.label;
-        break;
-    }
-  });
-  return s.replace(/ {2,}/g, ' ').trim();
+  return tokenTexts(tokens).join('');
 }
 
 /**

@@ -71,8 +71,8 @@ describe('service worker precache list', () => {
     assert.match(source, /const CACHE = 'cc-v\d+';/);
   });
 
-  it('is cc-v7, so clients drop the previous files', () => {
-    assert.match(readFileSync(join(root, 'sw.js'), 'utf8'), /const CACHE = 'cc-v7';/);
+  it('is cc-v8, so clients drop the previous files', () => {
+    assert.match(readFileSync(join(root, 'sw.js'), 'utf8'), /const CACHE = 'cc-v8';/);
   });
 
   it('fetches every precached asset past the HTTP cache, which the host lets hold files for 10 minutes', () => {
